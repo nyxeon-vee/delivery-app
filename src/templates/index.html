@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Delivery Planner</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+</head>
+<body>
+  <div class="layout">
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo">
+          <span class="logo-icon">⬡</span>
+          <span class="logo-text">RouteRunner</span>
+        </div>
+        <a href="/route" class="btn-primary" id="start-route-btn">
+          Start Route →
+        </a>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="add-panel">
+        <h2 class="panel-title">Add Stop</h2>
+        <div class="form-row">
+          <div class="field">
+            <label for="door">Door / House No.</label>
+            <input type="text" id="door" placeholder="42" autocomplete="off"/>
+          </div>
+          <div class="field">
+            <label for="postcode">Postcode</label>
+            <input type="text" id="postcode" placeholder="G1 1AA" autocomplete="off"/>
+          </div>
+          <button class="btn-add" id="add-btn" onclick="addStop()">Add</button>
+        </div>
+        <div id="error-msg" class="error-msg hidden"></div>
+      </section>
+
+      <section class="stops-panel">
+        <div class="stops-header">
+          <h2 class="panel-title">Stops <span id="stop-count" class="badge">0</span></h2>
+          <button class="btn-ghost" onclick="clearAll()">Clear all</button>
+        </div>
+        <ul class="stop-list" id="stop-list">
+          <li class="empty-state">No stops yet — add one above.</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
