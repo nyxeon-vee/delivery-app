@@ -117,4 +117,4 @@ def get_deliveries() -> Response:
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    app.run(debug=False)
+    app.run(host="192.168.1.195", port=5000)
