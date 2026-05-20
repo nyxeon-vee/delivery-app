@@ -2,7 +2,7 @@
 "use strict";
 
 /**
- * @typedef {{ door: string, postcode: string, lat: number, lng: number, done: boolean }} Delivery
+ * @typedef {{ door: string, postcode: string, full: string, lat: number, lng: number, done: boolean }} Delivery
  */
 
 /** DELIVERIES is injected by Jinja2 in route.html as a global const. */
@@ -10,6 +10,21 @@ const deliveries = /** @type {Delivery[]} */ (typeof DELIVERIES !== "undefined" 
 
 const remainingBadge = /** @type {HTMLSpanElement} */ (document.getElementById("remaining-badge"));
 const routeList = /** @type {HTMLUListElement} */ (document.getElementById("route-list"));
+const sidebar = /** @type {HTMLElement} */ (document.querySelector(".sidebar"));
+const collapseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("collapse-btn"));
+
+// ── Sidebar collapse ───────────────────────────────────────────────────────
+
+let sidebarOpen = true;
+
+function toggleSidebar() {
+  sidebarOpen = !sidebarOpen;
+  sidebar.classList.toggle("collapsed", !sidebarOpen);
+  collapseBtn.textContent = sidebarOpen ? "◀" : "▶";
+  map.invalidateSize(); // tell Leaflet the map size changed
+}
+
+window.toggleSidebar = toggleSidebar;
 
 // ── Map setup ──────────────────────────────────────────────────────────────
 
@@ -54,7 +69,7 @@ function makeIcon(num, done) {
 deliveries.forEach((d, i) => {
   const marker = L.marker([d.lat, d.lng], { icon: makeIcon(i + 1, d.done) })
     .addTo(map)
-    .bindPopup(`<strong>${d.door} ${d.postcode}</strong><br/>${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}`);
+    .bindPopup(`<strong>${d.door} ${d.full}</strong><br/>${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}`);
   markers.push(marker);
 });
 
@@ -92,13 +107,18 @@ function renderSidebar(list) {
       (d, i) => `
       <li class="route-stop-item${d.done ? " done" : ""}"
           onclick="panTo(${d.lat}, ${d.lng})">
-        <span class="stop-address">${d.door} ${d.postcode}</span>
+        <span class="stop-address">${d.door} ${d.full}</span>
         <span class="stop-coords">${d.lat.toFixed(4)}, ${d.lng.toFixed(4)}</span>
         <button
           class="btn-done-route"
           onclick="event.stopPropagation(); markDone(${i})"
           ${d.done ? "disabled" : ""}>
           ${d.done ? "✓ Delivered" : "Mark as delivered"}
+        </button>
+        <button
+          class="btn-navigate-route"
+          onclick="window.open('https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}', '_blank')">
+          Navigate
         </button>
       </li>
     `
@@ -125,7 +145,6 @@ async function markDone(index) {
   const data = await resp.json();
 
   if (data.ok && data.deliveries) {
-    // Update marker icon
     markers[index]?.setIcon(makeIcon(index + 1, true));
     renderSidebar(data.deliveries);
   }

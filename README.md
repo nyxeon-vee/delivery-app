@@ -65,7 +65,11 @@ Your API must accept `?door=42&postcode=G1+1AA` and return:
 | GET | `/deliveries` | Get all deliveries as JSON |
 
 ## Next steps
-- Add crate count to the delivery
+- Make it so you can hide the list of deliveries ✅
+- Add crate count to the delivery 
 - Swap `DELIVERIES` list for SQLite (use the `sqlite3` stdlib module) add orders and adresses tables that relate to each other
+- Press the pin to get delivery info
+- Swap the Door + Postcode query to user and add full adress section and name for the customer, crate count, etc ✅
 - Add driver login with `flask-login`
+- Add time slots for the routes
 - Auto-sort stops into optimal route order (nearest-neighbour or Google Maps API)

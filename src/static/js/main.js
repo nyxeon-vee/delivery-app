@@ -11,7 +11,7 @@ const errorMsg = /** @type {HTMLDivElement} */ (document.getElementById("error-m
 const addBtn = /** @type {HTMLButtonElement} */ (document.getElementById("add-btn"));
 
 /**
- * @typedef {{ door: string, postcode: string, lat: number, lng: number, done: boolean }} Delivery
+ * @typedef {{ door: string, postcode: string, full: string, lat: number, lng: number, done: boolean }} Delivery
  */
 
 /**
@@ -29,7 +29,7 @@ function renderList(deliveries) {
     .map((d, i) => `
       <li class="stop-item${d.done ? " done" : ""}" id="stop-${i}">
         <span class="stop-num">${String(i + 1).padStart(2, "0")}</span>
-        <span class="stop-address">${d.door} ${d.postcode}</span>
+        <span class="stop-address">${d.door} ${d.full}</span>
         <span class="stop-coords">${d.lat.toFixed(4)}, ${d.lng.toFixed(4)}</span>
         ${d.done
           ? '<span class="stop-done-badge">✓ Done</span>'
