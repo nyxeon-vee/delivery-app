@@ -46,6 +46,12 @@ html, body {
 
 .logo { display: flex; align-items: center; gap: 10px; }
 .logo-icon { font-size: 24px; color: var(--accent); line-height: 1; }
+.logo-icon img {
+  width: 48px;      /* change size here */
+  height: 48px;     /* keep same for square logos */
+  object-fit: contain;
+  display: block;
+}
 .logo-text {
   font-size: 20px; font-weight: 900; letter-spacing: -0.5px;
   text-transform: uppercase;

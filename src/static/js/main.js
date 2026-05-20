@@ -30,7 +30,7 @@ function renderList(deliveries) {
       <li class="stop-item${d.done ? " done" : ""}" id="stop-${i}">
         <span class="stop-num">${String(i + 1).padStart(2, "0")}</span>
         <span class="stop-address">${d.door} ${d.full}</span>
-        <span class="stop-coords">${d.lat.toFixed(4)}, ${d.lng.toFixed(4)}</span>
+        
         ${d.done
           ? '<span class="stop-done-badge">✓ Done</span>'
           : `<div class="stop-actions">
