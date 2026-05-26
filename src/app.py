@@ -104,9 +104,7 @@ def remove_stop(index: int) -> tuple[Response, int]:
     return jsonify({"ok": True, "deliveries": DELIVERIES}), 200
 
 
-@app.route("/deliveries")
-def get_deliveries() -> Response:
-    return jsonify(DELIVERIES)
+
 
 
 # ---------------------------------------------------------------------------
