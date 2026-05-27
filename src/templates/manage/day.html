@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{{ store.name }} – {{ date_str }} – RouteRunner</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/manage.css') }}"/>
+</head>
+<body>
+  <div class="layout">
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo"><span class="logo-icon">⬡</span><span class="logo-text">RouteRunner</span></div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span class="day-header-meta">{{ store.name }} · {{ date_str }}</span>
+          <a href="/manage/" class="btn-ghost">← Stores</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="manage-day-layout">
+
+      <!-- ── LEFT: Slot timeline ──────────────────────────────────────── -->
+      <section class="slots-panel">
+        <div class="slots-panel-header">
+          <h2 class="panel-title">Slots &amp; Routes</h2>
+          <button class="btn-primary" onclick="openAddSlot()">+ Add slot</button>
+        </div>
+
+        {% if not slots %}
+        <div class="empty-state">No slots yet — add one above.</div>
+        {% endif %}
+
+        {% for slot_key, slot_data in slots.items() %}
+        <div class="slot-block">
+          <div class="slot-header">
+            <span class="slot-label">{{ slot_data.label }}</span>
+            <div style="display:flex;gap:8px;">
+              <a href="/manage/{{ store.id }}/{{ date_str }}/{{ slot_key }}"
+                 class="btn-ghost" style="font-size:12px;">Detail →</a>
+              <button class="btn-ghost" style="font-size:12px;"
+                      onclick="addRoute('{{ slot_key }}')">+ Route</button>
+            </div>
+          </div>
+
+          <!-- Route bars -->
+          <div class="route-bars">
+            {% if not slot_data.routes %}
+            <div class="empty-state" style="padding:12px 0;font-size:13px;">
+              No routes — add one
+            </div>
+            {% endif %}
+            {% for route in slot_data.routes %}
+            <div class="route-bar-row">
+              <span class="route-bar-label">R{{ route.route_index }}</span>
+              <div class="route-bar
+                          {{ 'route-bar--locked' if route.is_locked else '' }}
+                          {{ 'route-bar--over' if route.is_over_capacity else '' }}"
+                   onclick="window.location='/manage/{{ store.id }}/{{ date_str }}/{{ slot_key }}#route-{{ route.route_index }}'">
+                <!-- Stop blocks -->
+                {% set stops = route.stops | sort(attribute='position') %}
+                {% for stop in stops %}
+                {% if stop.position > 0 and stop.position < stops|length - 1 %}
+                <div class="stop-block
+                          {{ 'stop-block--done' if stop.order.is_done else '' }}
+                          {{ 'stop-block--flagged' if stop.is_flagged else '' }}"
+                  style="flex:{{ stop.order.estimated_stop_seconds }}; background:var(--bg); justify-content:center;"
+                  title="{{ stop.order.address.premise }} {{ stop.order.address.street }}">
+                <span class="stop-block-pill
+                            {{ 'stop-block-pill--done' if stop.order.is_done else '' }}
+                            {{ 'stop-block-pill--flagged' if stop.is_flagged else '' }}">
+                  {% if stop.is_flagged %}⚠{% else %}{{ loop.index }}{% endif %}
+                </span>
+              </div>
+                {% endif %}
+                {% endfor %}
+              </div>
+              <div class="route-bar-actions">
+                {% if not route.is_locked %}
+                <button class="icon-btn" title="Optimise"
+                        onclick="optimiseRoute('{{ slot_key }}', {{ route.route_index }}, event)">⚡</button>
+                <button class="icon-btn icon-btn--lock" title="Lock"
+                        onclick="lockRoute('{{ slot_key }}', {{ route.route_index }}, event)">🔒</button>
+                {% else %}
+                <span class="locked-badge">Locked</span>
+                <a href="/manage/{{ store.id }}/{{ date_str }}/{{ slot_key }}/{{ route.route_index }}/print"
+                   class="icon-btn" title="Print">🖨</a>
+                {% endif %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </section>
+
+      <!-- ── RIGHT: Unassigned orders ────────────────────────────────── -->
+      <section class="unassigned-panel">
+        <div class="slots-panel-header">
+          <h2 class="panel-title">Unassigned <span class="badge">{{ unassigned|length }}</span></h2>
+          <button class="btn-primary" onclick="openAddOrder()">+ Order</button>
+        </div>
+
+        {% if not unassigned %}
+        <div class="empty-state">No unassigned orders.</div>
+        {% endif %}
+
+        <ul class="unassigned-list" id="unassigned-list">
+          {% for order in unassigned %}
+          <li class="unassigned-card" data-order-id="{{ order.id }}">
+            <div class="unassigned-card-top">
+              <span class="order-ref-tag"># {{ order.order_ref }}</span>
+              <div class="crate-pills">
+                {% if order.crates_grocery %}<span class="crate-pill grocery">🍎 {{ order.crates_grocery }}</span>{% endif %}
+                {% if order.crates_chilled %}<span class="crate-pill chilled">🧀 {{ order.crates_chilled }}</span>{% endif %}
+                {% if order.crates_frozen  %}<span class="crate-pill frozen">❄️ {{ order.crates_frozen }}</span>{% endif %}
+              </div>
+            </div>
+            <div class="unassigned-address">
+              {{ order.address.premise }} {{ order.address.street }}, {{ order.address.postcode }}
+            </div>
+            {% if order.customer %}
+            <div class="unassigned-customer">{{ order.customer.full_name }} · {{ order.customer.phone_number }}</div>
+            {% endif %}
+            <!-- Slot assign dropdown -->
+            <div class="assign-row">
+              <select class="assign-select" id="assign-slot-{{ order.id }}">
+                <option value="">Assign to slot…</option>
+                {% for slot_key, slot_data in slots.items() %}
+                {% for route in slot_data.routes %}
+                <option value="{{ slot_key }}|{{ route.route_index }}">
+                  {{ slot_data.label }} – Route {{ route.route_index }}
+                </option>
+                {% endfor %}
+                {% endfor %}
+              </select>
+              <button class="btn-ghost" style="font-size:12px;padding:6px 10px;"
+                      onclick="assignOrder({{ order.id }})">Assign</button>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ── Add slot modal ────────────────────────────────────────────────── -->
+  <div id="modal-slot" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title">Add slot</span>
+        <button class="modal-close" onclick="closeModal('modal-slot')">✕</button>
+      </div>
+      <div class="form-row" style="flex-direction:column;gap:12px;">
+        <div class="field">
+          <label>Slot start</label>
+          <input type="time" id="slot-start" value="08:00"/>
+        </div>
+        <div class="field">
+          <label>Slot end</label>
+          <input type="time" id="slot-end" value="10:00"/>
+        </div>
+        <button class="btn-primary" onclick="createSlotAndRoute()">Create slot + first route</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Add order modal ───────────────────────────────────────────────── -->
+  <div id="modal-order" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title">Add order</span>
+        <button class="modal-close" onclick="closeModal('modal-order')">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="modal-section-label">Customer</div>
+        <div class="field"><label>First name</label><input type="text" id="o-first" placeholder="Jane"/></div>
+        <div class="field"><label>Last name</label><input type="text" id="o-last" placeholder="Smith"/></div>
+        <div class="field"><label>Phone</label><input type="text" id="o-phone" placeholder="07700 900000"/></div>
+
+        <div class="modal-section-label">Address</div>
+        <div class="field"><label>Premise</label><input type="text" id="o-premise" placeholder="42 or Henryson"/></div>
+        <div class="field"><label>Street</label><input type="text" id="o-street" placeholder="High Street"/></div>
+        <div class="field"><label>Postcode</label><input type="text" id="o-postcode" placeholder="KY12 8JG"/></div>
+        <div class="field"><label>Delivery notes</label><input type="text" id="o-notes" placeholder="Ring bell, leave in porch…"/></div>
+
+        <div class="modal-section-label">Crates</div>
+        <div class="form-row">
+          <div class="field"><label>🍎 Grocery</label><input type="number" id="o-grocery" value="0" min="0"/></div>
+          <div class="field"><label>🧀 Chilled</label><input type="number" id="o-chilled" value="0" min="0"/></div>
+          <div class="field"><label>❄️ Frozen</label><input type="number" id="o-frozen"  value="0" min="0"/></div>
+        </div>
+
+        <div id="order-error" class="error-msg hidden"></div>
+        <button class="btn-primary" id="save-order-btn" onclick="saveOrder()">Save order</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modal-backdrop" onclick="closeAllModals()"></div>
+
+  <script>
+    const STORE_ID = {{ store.id }};
+    const DATE_STR = "{{ date_str }}";
+  </script>
+  <script src="{{ url_for('static', filename='js/manage_day.js') }}"></script>
+</body>
+</html>

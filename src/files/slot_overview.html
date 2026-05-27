@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{{ slot_str }} – {{ store.name }} – RouteRunner</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/manage.css') }}"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+</head>
+<body>
+  <div class="layout">
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo"><span class="logo-icon">⬡</span><span class="logo-text">RouteRunner</span></div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span class="day-header-meta">{{ store.name }} · {{ date_str }} · {{ slot_str }}</span>
+          <a href="/manage/{{ store.id }}/{{ date_str }}" class="btn-ghost">← Day</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="slot-detail-layout">
+      {% for route in routes %}
+      {% set stops = route.stops | sort(attribute='position') %}
+      {% set delivery_stops = stops[1:-1] %}
+      {% set n_stops = delivery_stops | length %}
+
+      <div class="route-column" id="route-{{ route.route_index }}">
+
+        <!-- Column header -->
+        <div class="route-col-header">
+          <span class="route-col-title">Route {{ route.route_index }}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            {% if route.is_locked %}
+              <span class="locked-badge">🔒 Locked</span>
+              <a href="/manage/{{ store.id }}/{{ date_str }}/{{ slot_str }}/{{ route.route_index }}/print"
+                 class="btn-ghost" style="font-size:12px;">Print</a>
+            {% else %}
+              <button class="icon-btn" onclick="optimiseRoute('{{ slot_str }}', {{ route.route_index }})">⚡ Optimise</button>
+              <button class="icon-btn icon-btn--lock" onclick="lockRoute('{{ slot_str }}', {{ route.route_index }})">🔒 Lock</button>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- ── Scatter graph ──────────────────────────────────────── -->
+        <div class="scatter-wrap">
+          <canvas id="scatter-{{ route.route_index }}"
+                  data-stops='{{ delivery_stops | map(attribute="order") | list | tojson(default=lambda o: {
+                    "position": loop.index,
+                    "done": o.is_done,
+                    "est_seconds": o.estimated_stop_seconds,
+                    "completed_at": o.completed_at.isoformat() if o.completed_at else null,
+                    "parked_at": o.parked_at.isoformat() if o.parked_at else null,
+                  }) }}'></canvas>
+          {# Jinja can't easily call methods in tojson like that — use a script tag instead #}
+        </div>
+        <script>
+        (function() {
+          const stops = [
+            {% for stop in delivery_stops %}
+            {
+              position:     {{ loop.index }},
+              n:            {{ n_stops }},
+              done:         {{ "true" if stop.order.is_done else "false" }},
+              est_seconds:  {{ stop.order.estimated_stop_seconds }},
+              flagged:      {{ "true" if stop.is_flagged else "false" }},
+              completed_at: {{ ('"' + stop.order.completed_at.isoformat() + '"') if stop.order.completed_at else "null" }},
+              parked_at:    {{ ('"' + stop.order.parked_at.isoformat() + '"') if stop.order.parked_at else "null" }},
+            },
+            {% endfor %}
+          ];
+          window[`routeStops_{{ route.route_index }}`] = stops;
+        })();
+        </script>
+
+        <!-- ── Route bar (reused from day view) ─────────────────── -->
+        <div class="route-bar-in-slot
+                     {{ 'route-bar--locked' if route.is_locked else '' }}
+                     {{ 'route-bar--over' if route.is_over_capacity else '' }}">
+          {% for stop in delivery_stops %}
+          <div class="stop-block
+                       {{ 'stop-block--done' if stop.order.is_done else '' }}
+                       {{ 'stop-block--flagged' if stop.is_flagged else '' }}"
+               style="flex:{{ [stop.order.estimated_stop_seconds, 60]|max }};"
+               title="{{ stop.order.address.premise }} {{ stop.order.address.street }}">
+            <span class="stop-block-num">{{ loop.index }}</span>
+            {% if stop.is_flagged %}<span class="flag-icon">⚠</span>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- ── Stop list ─────────────────────────────────────────── -->
+        <div class="route-stop-list">
+
+          {# Start depot #}
+          <div class="manage-stop-card manage-stop-card--depot">
+            <div class="manage-stop-top">
+              <span class="stop-num-badge" style="background:var(--green);color:#000;font-size:11px;">⬡</span>
+              <div style="flex:1;">
+                <div class="stop-address-main" style="font-size:13px;">
+                  {{ stops[0].order.address.premise }} {{ stops[0].order.address.street }}
+                </div>
+                <div class="stop-address-post">Depot start</div>
+              </div>
+              {% if stops[0].order.is_done %}
+              <span class="stop-done-badge" style="color:var(--green);">✓ Started</span>
+              {% endif %}
+            </div>
+          </div>
+
+          {# Delivery stops #}
+          {% for stop in delivery_stops %}
+          <div class="manage-stop-card
+                       {{ 'manage-stop-card--done' if stop.order.is_done else '' }}
+                       {{ 'manage-stop-card--flagged' if stop.is_flagged else '' }}">
+            <div class="manage-stop-top">
+              <span class="stop-num-badge">{{ loop.index }}</span>
+              <div style="flex:1;">
+                <div class="stop-address-main" style="font-size:14px;">
+                  {{ stop.order.address.premise }} {{ stop.order.address.street }}
+                </div>
+                <div class="stop-address-post">{{ stop.order.address.postcode }}</div>
+              </div>
+              {% if stop.is_flagged %}<span class="flag-badge">⚠ Overflow</span>{% endif %}
+              {% if stop.order.is_done %}<span class="stop-done-badge">✓</span>{% endif %}
+            </div>
+            <div class="manage-stop-meta">
+              {% if stop.order.customer %}
+              <span class="customer-name">{{ stop.order.customer.full_name }}</span>
+              {% endif %}
+              <div class="crate-pills">
+                {% if stop.order.crates_grocery %}<span class="crate-pill grocery">🍎 {{ stop.order.crates_grocery }}</span>{% endif %}
+                {% if stop.order.crates_chilled %}<span class="crate-pill chilled">🧀 {{ stop.order.crates_chilled }}</span>{% endif %}
+                {% if stop.order.crates_frozen  %}<span class="crate-pill frozen">❄️ {{ stop.order.crates_frozen }}</span>{% endif %}
+              </div>
+              {% if not route.is_locked %}
+              <button class="icon-btn icon-btn--danger"
+                      onclick="removeStop('{{ slot_str }}', {{ route.route_index }}, {{ stop.position }})">✕</button>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+
+          {# End depot #}
+          <div class="manage-stop-card manage-stop-card--depot">
+            <div class="manage-stop-top">
+              <span class="stop-num-badge" style="background:var(--accent);color:#000;font-size:11px;">⬡</span>
+              <div style="flex:1;">
+                <div class="stop-address-main" style="font-size:13px;">
+                  {{ stops[-1].order.address.premise }} {{ stops[-1].order.address.street }}
+                </div>
+                <div class="stop-address-post">Depot end</div>
+              </div>
+              {% if stops[-1].order.is_done %}
+              <span class="stop-done-badge" style="color:var(--green);">✓ Returned</span>
+              {% endif %}
+            </div>
+          </div>
+
+        </div><!-- /route-stop-list -->
+
+        <!-- ── Map ────────────────────────────────────────────────── -->
+        <div class="route-map" id="map-{{ route.route_index }}"></div>
+
+      </div>
+      {% endfor %}
+    </main>
+  </div>
+
+  <script>
+    const STORE_ID = {{ store.id }};
+    const DATE_STR = "{{ date_str }}";
+    const SLOT_STR = "{{ slot_str }}";
+    const SLOT_START_H = {{ slot_start.hour }};
+    const SLOT_START_M = {{ slot_start.minute }};
+    const SLOT_END_H   = {{ slot_end.hour }};
+    const SLOT_END_M   = {{ slot_end.minute }};
+    const ROUTES = [
+      {% for route in routes %}
+      {
+        index: {{ route.route_index }},
+        is_locked: {{ "true" if route.is_locked else "false" }},
+        stops: [
+          {% set stops = route.stops | sort(attribute='position') %}
+          {% for stop in stops %}
+          {% if stop.position > 0 and stop.position < stops|length - 1 %}
+          {
+            position: {{ stop.position }},
+            premise:  "{{ stop.order.address.premise }}",
+            street:   "{{ stop.order.address.street }}",
+            postcode: "{{ stop.order.address.postcode }}",
+            park_lat: {{ stop.order.address.park_lat or 0 }},
+            park_lng: {{ stop.order.address.park_lng or 0 }},
+            done:     {{ "true" if stop.order.is_done else "false" }},
+            flagged:  {{ "true" if stop.is_flagged else "false" }},
+          },
+          {% endif %}
+          {% endfor %}
+        ],
+      },
+      {% endfor %}
+    ];
+  </script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='js/manage_slot.js') }}"></script>
+</body>
+</html>

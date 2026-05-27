@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>Stop List – RouteRunner</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/driver.css') }}"/>
+</head>
+<body>
+  <div class="layout">
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo"><span class="logo-icon">⬡</span><span class="logo-text">RouteRunner</span></div>
+        <div class="header-actions">
+          <a href="/driver/{{ qr_key }}"     class="btn-ghost">Current</a>
+          <a href="/driver/{{ qr_key }}/map" class="btn-ghost">Map</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="stops-panel">
+        <div class="stops-header">
+          <h2 class="panel-title">All Stops</h2>
+          {% set done_count = stops | selectattr('order.is_done') | list | length %}
+          {% set total = stops | length - 2 %}
+          <span class="badge">{{ done_count }} / {{ total }} done</span>
+        </div>
+        <ul class="stop-list">
+          {% for stop in stops %}
+          {% if stop.position == 0 or stop.position == stops|length - 1 %}
+            <li class="stop-item depot-stop">
+              <span class="stop-num">⬡</span>
+              <span class="stop-address">Depot – {{ stop.order.address.premise }} {{ stop.order.address.street }}</span>
+            </li>
+          {% else %}
+          {% set order   = stop.order %}
+          {% set address = order.address %}
+          <li class="stop-item{{ ' done' if order.is_done else '' }}">
+            <div class="list-stop-inner">
+              <div class="list-stop-header">
+                <span class="stop-num-badge">{{ stop.position }}</span>
+                <div>
+                  <div class="stop-address-main">{{ address.premise }} {{ address.street }}</div>
+                  <div class="stop-address-post">{{ address.postcode }}</div>
+                </div>
+                {% if order.is_done %}
+                <span class="stop-done-badge">✓ Done</span>
+                {% endif %}
+              </div>
+
+              <div class="order-meta-row" style="margin-top:8px;">
+                <span class="order-ref-tag"># {{ order.order_ref }}</span>
+                <div class="crate-pills">
+                  {% if order.crates_grocery %}
+                  <span class="crate-pill grocery">🍎 {{ order.crates_grocery }}</span>
+                  {% endif %}
+                  {% if order.crates_chilled %}
+                  <span class="crate-pill chilled">🧀 {{ order.crates_chilled }}</span>
+                  {% endif %}
+                  {% if order.crates_frozen %}
+                  <span class="crate-pill frozen">❄️ {{ order.crates_frozen }}</span>
+                  {% endif %}
+                  <span class="crate-pill total">T {{ order.total_crates }}</span>
+                </div>
+              </div>
+
+              {% if address.notes %}
+              <div class="delivery-notes" style="margin-top:8px;">
+                <span class="notes-icon">⚠</span>
+                <span>{{ address.notes }}</span>
+              </div>
+              {% endif %}
+            </div>
+          </li>
+          {% endif %}
+          {% endfor %}
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

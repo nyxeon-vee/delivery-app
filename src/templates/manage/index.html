@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Manage – RouteRunner</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/manage.css') }}"/>
+</head>
+<body>
+  <div class="layout">
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo"><span class="logo-icon">⬡</span><span class="logo-text">RouteRunner</span></div>
+      </div>
+    </header>
+    <main class="main">
+      <section class="add-panel">
+        <h2 class="panel-title">Select store &amp; date</h2>
+        <div class="form-row">
+          <div class="field">
+            <label for="store-select">Store</label>
+            <select id="store-select">
+              {% for store in stores %}
+              <option value="{{ store.id }}">{{ store.name }} ({{ store.id }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="date-input">Date</label>
+            <input type="date" id="date-input" value="{{ today }}"/>
+          </div>
+          <button class="btn-add" onclick="goToDay()">View day →</button>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script>
+    function goToDay() {
+      const store = document.getElementById("store-select").value;
+      const raw   = document.getElementById("date-input").value; // YYYY-MM-DD
+      const parts = raw.split("-");
+      const date  = `${parts[2]}-${parts[1]}-${parts[0]}`; // DD-MM-YYYY
+      window.location.href = `/manage/${store}/${date}`;
+    }
+  </script>
+</body>
+</html>

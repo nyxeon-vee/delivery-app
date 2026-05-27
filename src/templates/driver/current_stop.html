@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>Current Stop – RouteRunner</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/driver.css') }}"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+</head>
+<body>
+  <div class="layout">
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo"><span class="logo-icon">⬡</span><span class="logo-text">RouteRunner</span></div>
+        <div class="header-actions">
+          <a href="/driver/{{ qr_key }}/list" class="btn-ghost">List</a>
+          <a href="/driver/{{ qr_key }}/map"  class="btn-ghost">Map</a>
+        </div>
+      </div>
+    </header>
+
+    {# ── All done ───────────────────────────────────────────────────────── #}
+    {% if not stop %}
+      <div class="all-done-screen">
+        <div class="all-done-icon">✓</div>
+        <h2>Route complete!</h2>
+        <p style="color:var(--text-muted);">All stops done. Well done!</p>
+        <a href="/driver/" class="btn-primary" style="margin-top:16px;">Back to home</a>
+      </div>
+
+    {# ── Depot: Start route ─────────────────────────────────────────────── #}
+    {% elif stop_type == "start" %}
+      {% set address = stop.order.address %}
+      <div id="stop-map"></div>
+      <div class="stop-card">
+        <div class="depot-banner start-banner">
+          <span class="depot-banner-icon">⬡</span>
+          <div>
+            <div class="depot-banner-label">Start of route</div>
+            <div class="depot-banner-sub">Head to depot to load your van</div>
+          </div>
+        </div>
+
+        <div class="stop-address-block">
+          <span class="stop-num-badge" style="background:var(--green);color:#000;">⬡</span>
+          <div>
+            <div class="stop-address-main">{{ address.premise }} {{ address.street }}</div>
+            <div class="stop-address-post">{{ address.postcode }}</div>
+          </div>
+        </div>
+
+        {% if address.notes %}
+        <div class="delivery-notes">
+          <span class="notes-icon">⚠</span>
+          <span>{{ address.notes }}</span>
+        </div>
+        {% endif %}
+
+        <div class="action-buttons">
+          <button class="action-btn navigate"
+             onclick="window.open('https://www.google.com/maps/dir/?api=1&destination={{ address.park_lat }},{{ address.park_lng }}', '_blank')"
+             target="_blank">🧭 Navigate to depot</button>
+          <button class="action-btn done" onclick="markDepotDone()">
+            ✓ Start route
+          </button>
+        </div>
+      </div>
+
+    {# ── Depot: End route ───────────────────────────────────────────────── #}
+    {% elif stop_type == "end" %}
+      {% set address = stop.order.address %}
+      <div id="stop-map"></div>
+      <div class="stop-card">
+        <div class="depot-banner end-banner">
+          <span class="depot-banner-icon">🏁</span>
+          <div>
+            <div class="depot-banner-label">All deliveries done!</div>
+            <div class="depot-banner-sub">Return to depot</div>
+          </div>
+        </div>
+
+        <div class="stop-address-block">
+          <span class="stop-num-badge" style="background:var(--green);color:#000;">⬡</span>
+          <div>
+            <div class="stop-address-main">{{ address.premise }} {{ address.street }}</div>
+            <div class="stop-address-post">{{ address.postcode }}</div>
+          </div>
+        </div>
+
+        <div class="action-buttons">
+          <button class="action-btn navigate"
+             onclick="window.open('https://www.google.com/maps/dir/?api=1&destination={{ address.park_lat }},{{ address.park_lng }}', '_blank')"
+             target="_blank">🧭 Navigate to depot</button>
+          <button class="action-btn done" onclick="markDepotDone()">
+            🏁 End route
+          </button>
+        </div>
+      </div>
+
+    {# ── Regular delivery stop ──────────────────────────────────────────── #}
+    {% else %}
+      {% set order   = stop.order %}
+      {% set address = order.address %}
+
+      <div id="stop-map"></div>
+
+      <div class="stop-card">
+
+        <div class="stop-address-block">
+          <span class="stop-num-badge">{{ stop.position }}</span>
+          <div>
+            <div class="stop-address-main">{{ address.premise }} {{ address.street }}</div>
+            <div class="stop-address-post">{{ address.postcode }}</div>
+          </div>
+        </div>
+
+        <div class="order-meta-row">
+          <span class="order-ref-tag"># {{ order.order_ref }}</span>
+          {% if order.customer %}
+          <span class="customer-name">{{ order.customer.full_name }}</span>
+          {% endif %}
+        </div>
+
+        <div class="crate-pills" style="padding: 0 0 4px;">
+          {% if order.crates_grocery %}
+          <span class="crate-pill grocery">🍎 {{ order.crates_grocery }}</span>
+          {% endif %}
+          {% if order.crates_chilled %}
+          <span class="crate-pill chilled">🧀 {{ order.crates_chilled }}</span>
+          {% endif %}
+          {% if order.crates_frozen %}
+          <span class="crate-pill frozen">❄️ {{ order.crates_frozen }}</span>
+          {% endif %}
+          <span class="crate-pill total">T {{ order.total_crates }}</span>
+        </div>
+
+        {% if address.notes %}
+        <div class="delivery-notes">
+          <span class="notes-icon">⚠</span>
+          <span>{{ address.notes }}</span>
+        </div>
+        {% endif %}
+
+        <button class="btn-ghost products-toggle" id="products-btn" onclick="loadProducts()">
+          View order contents
+        </button>
+        <div id="products-list" class="products-list hidden"></div>
+
+        <div class="action-buttons" id="action-buttons">
+          <button class="action-btn navigate"
+             onclick="window.open('https://www.google.com/maps/dir/?api=1&destination={{ address.park_lat }},{{ address.park_lng }}', '_blank')"
+             target="_blank">🧭 Navigate</button>
+          <button class="action-btn park" id="park-btn" onclick="handlePark()">🅿 Park</button>
+          {% if order.customer %}
+          <a class="action-btn phone" href="tel:{{ order.customer.phone_number }}">
+            📞 {{ order.customer.phone_number }}
+          </a>
+          {% endif %}
+        </div>
+
+        <div id="post-park" class="post-park hidden">
+          <div class="post-park-label">Proof of delivery</div>
+          <label class="photo-upload-label" for="photo-input">
+            📷 Take photo / choose file
+            <input type="file" id="photo-input" accept="image/*" capture="environment"
+                   onchange="photoSelected(this)"/>
+          </label>
+          <div id="photo-preview" class="photo-preview hidden"></div>
+          <button class="action-btn done" id="done-btn" disabled onclick="markDone()">
+            ✓ Mark as delivered
+          </button>
+        </div>
+
+      </div>
+    {% endif %}
+  </div>
+
+  <script>
+    const QR_KEY   = "{{ qr_key }}";
+    const STOP_TYPE = "{{ stop_type or '' }}";
+    const HAS_STOP  = {{ "true" if stop else "false" }};
+    {% if stop %}
+    const PARK_LAT = {{ stop.order.address.park_lat or 0 }};
+    const PARK_LNG = {{ stop.order.address.park_lng or 0 }};
+    const DOOR_LAT = {{ stop.order.address.door_lat or 0 }};
+    const DOOR_LNG = {{ stop.order.address.door_lng or 0 }};
+    {% else %}
+    const PARK_LAT = 55.8642, PARK_LNG = -4.2518;
+    const DOOR_LAT = 55.8642, DOOR_LNG = -4.2518;
+    {% endif %}
+  </script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='js/driver_stop.js') }}"></script>
+</body>
+</html>

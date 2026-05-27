@@ -48,7 +48,7 @@ class Order(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     order_ref: Mapped[str] = mapped_column(String(50), unique=True, index=True)
 
-    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), nullable=True)
     address_id: Mapped[int] = mapped_column(ForeignKey("addresses.id"))
 
     # Crate breakdown

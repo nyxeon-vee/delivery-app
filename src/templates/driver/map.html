@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>Route Map – RouteRunner</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/driver.css') }}"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+</head>
+<body>
+  <div class="layout" style="height:100vh;overflow:hidden;">
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo"><span class="logo-icon">⬡</span><span class="logo-text">RouteRunner</span></div>
+        <div class="header-actions">
+          <a href="/driver/{{ qr_key }}"      class="btn-ghost">Current</a>
+          <a href="/driver/{{ qr_key }}/list" class="btn-ghost">List</a>
+        </div>
+      </div>
+    </header>
+
+    <div id="full-map" style="flex:1;"></div>
+
+    <!-- Popup card (shown when a pin is tapped) -->
+    <div id="pin-card" class="pin-card hidden">
+      <button class="pin-card-close" onclick="closePinCard()">✕</button>
+      <div class="stop-address-block" style="margin-bottom:10px;">
+        <span class="stop-num-badge" id="pc-num"></span>
+        <div>
+          <div class="stop-address-main" id="pc-address"></div>
+          <div class="stop-address-post" id="pc-postcode"></div>
+        </div>
+      </div>
+      <div class="order-meta-row" style="margin-bottom:10px;">
+        <span class="order-ref-tag" id="pc-ref"></span>
+        <div class="crate-pills" id="pc-crates"></div>
+      </div>
+      <div id="pc-notes" class="delivery-notes hidden"></div>
+      <a id="pc-nav" class="action-btn navigate" href="#" target="_blank" style="margin-top:8px;">
+        🧭 Navigate
+      </a>
+    </div>
+  </div>
+
+  <script>
+    const QR_KEY = "{{ qr_key }}";
+    const STOPS = [
+      {% for stop in stops %}
+      {% if stop.position != 0 and stop.position != stops|length - 1 %}
+      {
+        position: {{ stop.position }},
+        order_ref: "{{ stop.order.order_ref }}",
+        premise:  "{{ stop.order.address.premise }}",
+        street:   "{{ stop.order.address.street }}",
+        postcode: "{{ stop.order.address.postcode }}",
+        park_lat: {{ stop.order.address.park_lat or 0 }},
+        park_lng: {{ stop.order.address.park_lng or 0 }},
+        door_lat: {{ stop.order.address.door_lat or 0 }},
+        door_lng: {{ stop.order.address.door_lng or 0 }},
+        crates_grocery: {{ stop.order.crates_grocery }},
+        crates_chilled: {{ stop.order.crates_chilled }},
+        crates_frozen:  {{ stop.order.crates_frozen }},
+        total_crates:   {{ stop.order.total_crates }},
+        notes: "{{ stop.order.address.notes | replace('"', '\\"') }}",
+        done: {{ "true" if stop.order.is_done else "false" }},
+      },
+      {% endif %}
+      {% endfor %}
+    ];
+  </script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="{{ url_for('static', filename='js/driver_map.js') }}"></script>
+</body>
+</html>

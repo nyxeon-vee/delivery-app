@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>RouteRunner – Driver</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/driver.css') }}"/>
+</head>
+<body>
+  <div class="layout">
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo">
+          <span class="logo-icon">⬡</span>
+          <span class="logo-text">RouteRunner</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="stop-card" style="align-items:center; justify-content:center; text-align:center;">
+      <div style="font-size:64px;">📷</div>
+      <h2 style="font-size:22px; font-weight:900;">Scan your route QR code</h2>
+      <p style="color:var(--text-muted); font-size:14px;">
+        Your manager will provide a QR code or a link for today's route.
+      </p>
+      <div style="margin-top:8px; width:100%;">
+        <label style="font-size:11px; font-weight:700; text-transform:uppercase;
+                      letter-spacing:1px; color:var(--text-muted);">
+          Or enter route key manually
+        </label>
+        <div style="display:flex; gap:8px; margin-top:8px;">
+          <input type="text" id="qr-input" placeholder="420x25-05-2026x0800-1000x1"
+                 style="flex:1;"
+                 onkeydown="if(event.key==='Enter') goToRoute()"/>
+          <button class="btn-primary" onclick="goToRoute()">Go</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function goToRoute() {
+      const key = document.getElementById("qr-input").value.trim();
+      if (key) window.location.href = `/driver/${key}`;
+    }
+    window.goToRoute = goToRoute;
+  </script>
+</body>
+</html>
