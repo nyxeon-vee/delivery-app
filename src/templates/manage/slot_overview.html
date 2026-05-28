@@ -68,6 +68,7 @@
             completed_at:      {{ stop.order.completed_at.isoformat() | tojson if stop.order.completed_at else "null" }},
             parked_at:         {{ stop.order.parked_at.isoformat() | tojson if stop.order.parked_at else "null" }},
             predicted_arrival: {{ predicted[route.route_index][stop.position] | tojson }},
+            drive_to_next: {{ drive_seconds[route.route_index][stop.position] | default(0) }},
             },
             {% endfor %}
           ];
@@ -127,8 +128,8 @@
                 <div class="stop-address-post">{{ stop.order.address.postcode }}</div>
                 <div style="font-family:var(--font-mono); font-size:11px; color:var(--accent); margin-top:2px;">
                   ⏱ {{ predicted[route.route_index][stop.position] }}
-                  {% if stop.order.completed_at %}
-                  · ✓ {{ stop.order.completed_at.strftime('%H:%M') }}
+                  {% if actual[route.route_index].get(stop.position) %}
+                  · ✓ {{ actual[route.route_index][stop.position] }}
                   {% endif %}
                 </div>
               </div>

@@ -141,7 +141,7 @@ function drawScatter(canvas, stops, routeIndex) {
   let cumMins = SLOT_START_MINS + LOADING_MINS;
   const predictedPoints = stops.map((stop, idx) => {
     const arrivalMins = cumMins;
-    cumMins += stop.est_seconds / 60;
+    cumMins += (stop.est_seconds + (stop.drive_to_next || 0)) / 60;
     return { x: xOf(arrivalMins), y: yOf(idx + 1), stop };
   });
 
@@ -169,10 +169,10 @@ function drawScatter(canvas, stops, routeIndex) {
   const actualPoints = stops
     .map((stop, idx) => {
       if (!stop.completed_at) return null;
-      const raw  = stop.completed_at.endsWith("Z") ? stop.completed_at : stop.completed_at + "Z";
-      const d    = new Date(raw);
+      const d = new Date(stop.completed_at + "Z"); // parse as UTC
       if (isNaN(d.getTime())) return null;
-      const mins = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+      // getHours() automatically converts to browser's local timezone
+      const mins = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
       return { x: xOf(mins), y: yOf(idx + 1), stop };
     })
     .filter(Boolean);
@@ -248,11 +248,12 @@ if (!tooltip) { console.error("scatter-tooltip div not found"); return; }
       const dx = cx - p.x;
       const dy = cy - p.y;
       if (Math.sqrt(dx*dx + dy*dy) < 10) {
-        const d = new Date(p.stop.completed_at);
+        const raw = p.stop.completed_at.endsWith("Z") ? p.stop.completed_at : p.stop.completed_at + "Z";
+        const d = new Date(raw);
         hit = {
           label:     `Stop ${p.stop.position}`,
           predicted: p.stop.predicted_arrival || "–",
-          actual:    `${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}`,
+          actual: `${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}`,
           flagged:   p.stop.flagged,
         };
       }

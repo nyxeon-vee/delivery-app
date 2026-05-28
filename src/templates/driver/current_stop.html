@@ -31,7 +31,6 @@
 
     {# ── Depot: Start route ─────────────────────────────────────────────── #}
     {% elif stop_type == "start" %}
-      {% set address = stop.order.address %}
       <div id="stop-map"></div>
       <div class="stop-card">
         <div class="depot-banner start-banner">
@@ -59,17 +58,14 @@
 
         <div class="action-buttons">
           <button class="action-btn navigate"
-             onclick="window.open('https://www.google.com/maps/dir/?api=1&destination={{ address.park_lat }},{{ address.park_lng }}', '_blank')"
-             target="_blank">🧭 Navigate to depot</button>
-          <button class="action-btn done" onclick="markDepotDone()">
-            ✓ Start route
-          </button>
+             onclick="window.open('https://www.google.com/maps/dir/?api=1&destination={{ address.park_lat }},{{ address.park_lng }}', '_blank')">
+             🧭 Navigate to depot</button>
+          <button class="action-btn done" onclick="markDepotDone()">✓ Start route</button>
         </div>
       </div>
 
     {# ── Depot: End route ───────────────────────────────────────────────── #}
     {% elif stop_type == "end" %}
-      {% set address = stop.order.address %}
       <div id="stop-map"></div>
       <div class="stop-card">
         <div class="depot-banner end-banner">
@@ -90,19 +86,14 @@
 
         <div class="action-buttons">
           <button class="action-btn navigate"
-             onclick="window.open('https://www.google.com/maps/dir/?api=1&destination={{ address.park_lat }},{{ address.park_lng }}', '_blank')"
-             target="_blank">🧭 Navigate to depot</button>
-          <button class="action-btn done" onclick="markDepotDone()">
-            🏁 End route
-          </button>
+             onclick="window.open('https://www.google.com/maps/dir/?api=1&destination={{ address.park_lat }},{{ address.park_lng }}', '_blank')">
+             🧭 Navigate to depot</button>
+          <button class="action-btn done" onclick="markDepotDone()">🏁 End route</button>
         </div>
       </div>
 
     {# ── Regular delivery stop ──────────────────────────────────────────── #}
     {% else %}
-      {% set order   = stop.order %}
-      {% set address = order.address %}
-
       <div id="stop-map"></div>
 
       <div class="stop-card">
@@ -116,23 +107,23 @@
         </div>
 
         <div class="order-meta-row">
-          <span class="order-ref-tag"># {{ order.order_ref }}</span>
-          {% if order.customer %}
-          <span class="customer-name">{{ order.customer.full_name }}</span>
+          <span class="order-ref-tag"># {{ stop.order.order_ref }}</span>
+          {% if customer %}
+          <span class="customer-name">{{ customer.full_name }}</span>
           {% endif %}
         </div>
 
         <div class="crate-pills" style="padding: 0 0 4px;">
-          {% if order.crates_grocery %}
-          <span class="crate-pill grocery">🍎 {{ order.crates_grocery }}</span>
+          {% if stop.order.crates_grocery %}
+          <span class="crate-pill grocery">🍎 {{ stop.order.crates_grocery }}</span>
           {% endif %}
-          {% if order.crates_chilled %}
-          <span class="crate-pill chilled">🧀 {{ order.crates_chilled }}</span>
+          {% if stop.order.crates_chilled %}
+          <span class="crate-pill chilled">🧀 {{ stop.order.crates_chilled }}</span>
           {% endif %}
-          {% if order.crates_frozen %}
-          <span class="crate-pill frozen">❄️ {{ order.crates_frozen }}</span>
+          {% if stop.order.crates_frozen %}
+          <span class="crate-pill frozen">❄️ {{ stop.order.crates_frozen }}</span>
           {% endif %}
-          <span class="crate-pill total">T {{ order.total_crates }}</span>
+          <span class="crate-pill total">T {{ stop.order.total_crates }}</span>
         </div>
 
         {% if address.notes %}
@@ -149,12 +140,12 @@
 
         <div class="action-buttons" id="action-buttons">
           <button class="action-btn navigate"
-             onclick="window.open('https://www.google.com/maps/dir/?api=1&destination={{ address.park_lat }},{{ address.park_lng }}', '_blank')"
-             target="_blank">🧭 Navigate</button>
+             onclick="window.open('https://www.google.com/maps/dir/?api=1&destination={{ address.park_lat }},{{ address.park_lng }}', '_blank')">
+             🧭 Navigate</button>
           <button class="action-btn park" id="park-btn" onclick="handlePark()">🅿 Park</button>
-          {% if order.customer %}
-          <a class="action-btn phone" href="tel:{{ order.customer.phone_number }}">
-            📞 {{ order.customer.phone_number }}
+          {% if customer %}
+          <a class="action-btn phone" href="tel:{{ customer.phone_number }}">
+            📞 {{ customer.phone_number }}
           </a>
           {% endif %}
         </div>
@@ -177,14 +168,14 @@
   </div>
 
   <script>
-    const QR_KEY   = "{{ qr_key }}";
+    const QR_KEY    = "{{ qr_key }}";
     const STOP_TYPE = "{{ stop_type or '' }}";
     const HAS_STOP  = {{ "true" if stop else "false" }};
-    {% if stop %}
-    const PARK_LAT = {{ stop.order.address.park_lat or 0 }};
-    const PARK_LNG = {{ stop.order.address.park_lng or 0 }};
-    const DOOR_LAT = {{ stop.order.address.door_lat or 0 }};
-    const DOOR_LNG = {{ stop.order.address.door_lng or 0 }};
+    {% if address %}
+    const PARK_LAT = {{ address.park_lat or 0 }};
+    const PARK_LNG = {{ address.park_lng or 0 }};
+    const DOOR_LAT = {{ address.door_lat or 0 }};
+    const DOOR_LNG = {{ address.door_lng or 0 }};
     {% else %}
     const PARK_LAT = 55.8642, PARK_LNG = -4.2518;
     const DOOR_LAT = 55.8642, DOOR_LNG = -4.2518;

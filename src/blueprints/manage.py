@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+from services.optimiser import _build_matrix, _coord_for
 from datetime import date, time, datetime, timedelta
 import json
 from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session, selectinload
 import qrcode
 import base64
 from io import BytesIO
-
+from datetime import timezone
 import qrcode
-
+from zoneinfo import ZoneInfo
 from database import get_session
 from models import Address, Customer, Order, Route, RouteStop, Store
 from services.coordinates import CoordinateError, get_coordinates
@@ -19,10 +19,18 @@ from services.optimiser import OptimiserError, optimise_route, reassign_flagged_
 manage_bp = Blueprint("manage", __name__, url_prefix="/manage")
 
 
-
+LOCAL_TZ = ZoneInfo("Europe/London")
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _fmt_local(dt) -> str | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        # SQLite strips tzinfo — assume UTC and convert to local
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(LOCAL_TZ).strftime('%H:%M')
 
 def _parse_date(date_str: str) -> date:
     try:
@@ -38,20 +46,40 @@ def _parse_slot(slot_str: str) -> tuple[time, time]:
     except (ValueError, IndexError):
         abort(400, f"Invalid slot format '{slot_str}', expected HHMM-HHMM")
 
-def _predicted_arrivals(route: Route) -> dict[int, str]:
-    """
-    Returns {stop_position: "HH:MM"} for each delivery stop.
-    Estimates: slot_start + 20min loading + cumulative estimated_stop_seconds.
-    """
+def _predicted_arrivals(route: Route, session: Session) -> dict[int, str]:
     stops = sorted(route.stops, key=lambda s: s.position)
     delivery_stops = stops[1:-1]
+    if not delivery_stops:
+        return {}
+
+    # Build drive time matrix for all stops including depot
+    all_stops = stops  # include depot start and end
+    addresses = [s.order.address for s in all_stops]
+
+    try:
+        matrix = _build_matrix(addresses, session)
+    except Exception:
+        matrix = None  # fall back to dwell-only if matrix fails
 
     current = datetime.combine(route.date, route.slot_start) + timedelta(minutes=20)
     arrivals: dict[int, str] = {}
 
-    for stop in delivery_stops:
+    for i, stop in enumerate(delivery_stops):
         arrivals[stop.position] = current.strftime("%H:%M")
-        current += timedelta(seconds=stop.order.estimated_stop_seconds)
+
+        dwell = timedelta(seconds=stop.order.estimated_stop_seconds)
+
+        if matrix:
+            # i+1 because all_stops[0] is depot, delivery_stops[i] is all_stops[i+1]
+            from_idx = i + 1
+            to_idx   = i + 2  # next stop (or end depot)
+            if to_idx < len(all_stops):
+                drive_seconds = matrix[from_idx][to_idx]
+                current += dwell + timedelta(seconds=drive_seconds)
+            else:
+                current += dwell
+        else:
+            current += dwell
 
     return arrivals
 
@@ -210,8 +238,31 @@ def slot_overview(store_id: int, date_str: str, slot_str: str) -> str:
     session = get_session()
     store   = session.get(Store, store_id) or abort(404, "Store not found")
     routes  = _slot_routes(session, store_id, route_date, slot_start, slot_end)
-    predicted = {route.route_index: _predicted_arrivals(route) for route in routes}
+    predicted = {route.route_index: _predicted_arrivals(route, session) for route in routes}
+    drive_seconds: dict[int, dict[int, int]] = {}
+    for route in routes:
+        stops = sorted(route.stops, key=lambda s: s.position)
+        delivery_stops = stops[1:-1]
+        addresses = [s.order.address for s in stops]
+        try:
+            matrix = _build_matrix(addresses, session)
+            drive_seconds[route.route_index] = {
+                stop.position: matrix[i + 1][i + 2]
+                for i, stop in enumerate(delivery_stops)
+                if i + 2 < len(stops)
+            }
+        except Exception:
+            drive_seconds[route.route_index] = {}
     session.close()
+    actual = {
+    route.route_index: {
+        stop.position: _fmt_local(stop.order.completed_at)
+        for stop in route.stops
+        if stop.order.completed_at
+    }
+    for route in routes
+}
+    
     routes_json = json.dumps([
         {
             "index":     route.route_index,
@@ -235,8 +286,8 @@ def slot_overview(store_id: int, date_str: str, slot_str: str) -> str:
     ])
     return render_template(
         "manage/slot_overview.html",
-        store=store, date_str=date_str, slot_str=slot_str,
-        slot_start=slot_start, slot_end=slot_end,
+        store=store, date_str=date_str, slot_str=slot_str, drive_seconds=drive_seconds,
+        slot_start=slot_start, slot_end=slot_end,actual=actual,
         routes=routes, predicted=predicted, routes_json=routes_json,
     )
 

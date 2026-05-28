@@ -36,8 +36,8 @@ from models import (
 # ---------------------------------------------------------------------------
 
 TODAY      = date.today()
-SLOT_START = time(8, 0)
-SLOT_END   = time(10, 0)
+SLOT_START = time(14, 0)
+SLOT_END   = time(16, 0)
 STORE_ID   = 420
 
 # ---------------------------------------------------------------------------
@@ -149,23 +149,23 @@ def seed() -> None:
 
     a1 = make_address(
         session,
-        premise="42", street="Grange Road", postcode="KY12 8JG",
-        park_lat=56.0731, park_lng=-3.4560,
-        door_lat=56.0729, door_lng=-3.4558,
+        premise="30", street="Baliol St", postcode="KY3 9UT",
+        park_lat=56.070, park_lng=-3.1774,
+        door_lat=56.071, door_lng=-3.1777,
         notes="Ring bell — dog in garden",
     )
     a2 = make_address(
         session,
-        premise="Henryson", street="Gellaty Road", postcode="KY12 0PQ",
-        park_lat=56.0698, park_lng=-3.4487,
-        door_lat=56.0697, door_lng=-3.4485,
+        premise="26", street="Fleming Way", postcode="KY3 9HJ",
+        park_lat=56.0657, park_lng=-3.2325,
+        door_lat=56.0654, door_lng=-3.2326,
     )
     a3 = make_address(
         session,
-        premise="Flat 3B", street="Carnegie Drive", postcode="KY11 4TH",
-        park_lat=56.0755, park_lng=-3.4510,
-        door_lat=56.0753, door_lng=-3.4508,
-        notes="Intercom: 3B. Leave in porch if no answer.",
+        premise="10", street="Fod Street", postcode="KY11 8EL",
+        park_lat=56.0790, park_lng=-3.4029,
+        door_lat=56.0792, door_lng=-3.4030,
+        notes="Intercom: 10. Leave in porch if no answer.",
     )
 
     # ── Orders ───────────────────────────────────────────────────────────

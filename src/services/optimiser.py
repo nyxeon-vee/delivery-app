@@ -89,12 +89,16 @@ def _cache_store(
 # ---------------------------------------------------------------------------
 # Google Distance Matrix API
 # ---------------------------------------------------------------------------
+MAX_ELEMENTS_PER_REQUEST: int = 100
+MAX_ORIGINS_PER_REQUEST: int  = 10
+MAX_DESTS_PER_REQUEST: int    = 10
 
 def _fetch_matrix(
     origins: list[Coord], destinations: list[Coord]
 ) -> list[list[tuple[int, int]]]:
     """
-    Returns a 2D list [origin_idx][dest_idx] = (duration_seconds, distance_metres).
+    Call Google Distance Matrix API, chunking if needed to stay under
+    the 100-element (10x10) limit per request.
     """
     if not GOOGLE_API_KEY:
         raise DriveTimeError("GOOGLE_API_KEY environment variable is not set.")
@@ -102,45 +106,55 @@ def _fetch_matrix(
     def fmt(coords: list[Coord]) -> str:
         return "|".join(f"{lat},{lng}" for lat, lng in coords)
 
-    try:
-        resp = requests.get(
-            DISTANCE_MATRIX_URL,
-            params={
-                "origins":      fmt(origins),
-                "destinations": fmt(destinations),
-                "key":          GOOGLE_API_KEY,
-                "units":        "metric",
-                "region":       "gb",
-            },
-            timeout=REQUEST_TIMEOUT,
-        )
-    except requests.RequestException as exc:
-        raise DriveTimeError(f"Network error calling Distance Matrix API: {exc}") from exc
+    # Pre-allocate results grid
+    results: list[list[tuple[int, int] | None]] = [
+        [None] * len(destinations) for _ in range(len(origins))
+    ]
 
-    if not resp.ok:
-        raise DriveTimeError(f"Distance Matrix API HTTP {resp.status_code}: {resp.text[:200]}")
+    # Chunk origins and destinations into batches of 10
+    for o_start in range(0, len(origins), MAX_ORIGINS_PER_REQUEST):
+        o_chunk = origins[o_start:o_start + MAX_ORIGINS_PER_REQUEST]
 
-    data: dict[str, object] = resp.json()
+        for d_start in range(0, len(destinations), MAX_DESTS_PER_REQUEST):
+            d_chunk = destinations[d_start:d_start + MAX_DESTS_PER_REQUEST]
 
-    if data.get("status") != "OK":
-        raise DriveTimeError(
-            f"Distance Matrix API error: {data.get('status')} — {data.get('error_message', '')}"
-        )
-
-    rows: list[list[tuple[int, int]]] = []
-    for row in data["rows"]:  # type: ignore[union-attr]
-        cols: list[tuple[int, int]] = []
-        for element in row["elements"]:
-            if element["status"] != "OK":
-                raise DriveTimeError(
-                    f"No route found for a stop pair (status: {element['status']})"
+            try:
+                resp = requests.get(
+                    DISTANCE_MATRIX_URL,
+                    params={
+                        "origins":      fmt(o_chunk),
+                        "destinations": fmt(d_chunk),
+                        "key":          GOOGLE_API_KEY,
+                        "units":        "metric",
+                        "region":       "gb",
+                    },
+                    timeout=REQUEST_TIMEOUT,
                 )
-            cols.append((
-                int(element["duration"]["value"]),
-                int(element["distance"]["value"]),
-            ))
-        rows.append(cols)
-    return rows
+            except requests.RequestException as exc:
+                raise DriveTimeError(f"Network error: {exc}") from exc
+
+            if not resp.ok:
+                raise DriveTimeError(f"Distance Matrix API HTTP {resp.status_code}: {resp.text[:200]}")
+
+            data: dict[str, object] = resp.json()
+            if data.get("status") != "OK":
+                raise DriveTimeError(
+                    f"Distance Matrix API error: {data.get('status')} — {data.get('error_message', '')}"
+                )
+
+            for row_pos, row in enumerate(data["rows"]):
+                for col_pos, element in enumerate(row["elements"]):
+                    if element["status"] != "OK":
+                        raise DriveTimeError(
+                            f"No route found for a stop pair (status: {element['status']})"
+                        )
+                    results[o_start + row_pos][d_start + col_pos] = (
+                        int(element["duration"]["value"]),
+                        int(element["distance"]["value"]),
+                    )
+
+    # Type-safe cast — all cells should be filled
+    return results  # type: ignore[return-value]
 
 # ---------------------------------------------------------------------------
 # Build full N×N drive-time matrix (with cache)

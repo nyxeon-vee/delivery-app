@@ -1,26 +1,43 @@
 from __future__ import annotations
 
+from math import atan2, cos, radians, sin, sqrt
+
 import requests
 from sqlalchemy.orm import Session
 
 from models.address import Address
 
 # ---------------------------------------------------------------------------
-# Config — set this to wherever your Node API is running
+# Config
 # ---------------------------------------------------------------------------
 
 COORD_API_BASE: str = "http://localhost:3000"
-REQUEST_TIMEOUT: int = 10  # seconds
+REQUEST_TIMEOUT: int = 10
+
+MAX_PARK_DRIFT_METRES: float = 500.0  # ignore park GPS readings further than this
+MAX_DOOR_DRIFT_METRES: float = 200.0  # ignore door GPS readings further than this
 
 
 class CoordinateError(Exception):
-    """Raised when the coordinate API returns an error or unexpected response."""
     pass
 
 
 class AddressNotFoundError(CoordinateError):
-    """Raised when the API returns 404 — address could not be geocoded."""
     pass
+
+
+# ---------------------------------------------------------------------------
+# Haversine distance
+# ---------------------------------------------------------------------------
+
+def _haversine_metres(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Approximate distance in metres between two lat/lng points."""
+    R = 6_371_000
+    phi1, phi2 = radians(lat1), radians(lat2)
+    dphi = radians(lat2 - lat1)
+    dlam = radians(lng2 - lng1)
+    a = sin(dphi / 2) ** 2 + cos(phi1) * cos(phi2) * sin(dlam / 2) ** 2
+    return R * 2 * atan2(sqrt(a), sqrt(1 - a))
 
 
 # ---------------------------------------------------------------------------
@@ -28,13 +45,6 @@ class AddressNotFoundError(CoordinateError):
 # ---------------------------------------------------------------------------
 
 def _fetch_from_api(door: str, postcode: str) -> tuple[float, float, str]:
-    """
-    Call the coordinate API and return (latitude, longitude, accuracy).
-
-    Raises:
-        AddressNotFoundError: if the address isn't found (404).
-        CoordinateError: on any other API or network failure.
-    """
     try:
         resp = requests.get(
             f"{COORD_API_BASE}/coordinates",
@@ -55,9 +65,9 @@ def _fetch_from_api(door: str, postcode: str) -> tuple[float, float, str]:
     data: dict[str, object] = resp.json()
 
     try:
-        lat = float(data["latitude"])  # type: ignore[arg-type]
-        lng = float(data["longitude"])  # type: ignore[arg-type]
-        accuracy: str = str(data.get("accuracy", "unknown"))
+        lat      = float(data["latitude"])   # type: ignore[arg-type]
+        lng      = float(data["longitude"])  # type: ignore[arg-type]
+        accuracy = str(data.get("accuracy", "unknown"))
     except (KeyError, TypeError, ValueError) as exc:
         raise CoordinateError(f"Unexpected API response shape: {data}") from exc
 
@@ -65,46 +75,30 @@ def _fetch_from_api(door: str, postcode: str) -> tuple[float, float, str]:
 
 
 # ---------------------------------------------------------------------------
-# Cache-aware lookup — the main function to call from the rest of the app
+# Cache-aware lookup
 # ---------------------------------------------------------------------------
 
 def get_coordinates(address: Address, session: Session) -> tuple[float, float]:
-    """
-    Return (lat, lng) for an address.
-
-    Checks the DB cache first. If coordinates are missing, calls the API,
-    stores both park and door coords (same point initially — park coords
-    get updated to real GPS data once drivers complete deliveries), then
-    saves to DB.
-
-    Returns the door coordinates as the primary pair.
-
-    Raises:
-        AddressNotFoundError: if the address can't be geocoded.
-        CoordinateError: on API/network failure.
-    """
-    # Cache hit — already have coordinates stored
     if address.door_lat is not None and address.door_lng is not None:
         return (address.door_lat, address.door_lng)
 
-    # Cache miss — call the API
-    lat, lng, accuracy = _fetch_from_api(address.premise, address.postcode)
+    lat, lng, _ = _fetch_from_api(address.premise, address.postcode)
 
-    # Store door coordinates
     address.door_lat = lat
     address.door_lng = lng
 
-    # Use same point for park initially if not already set.
-    # Real park coords come from driver GPS on first completed delivery.
     if address.park_lat is None or address.park_lng is None:
         address.park_lat = lat
         address.park_lng = lng
 
     session.add(address)
     session.commit()
-
     return (lat, lng)
 
+
+# ---------------------------------------------------------------------------
+# Update park coordinates (called on Park button)
+# ---------------------------------------------------------------------------
 
 def update_park_coordinates(
     address: Address,
@@ -113,32 +107,67 @@ def update_park_coordinates(
     session: Session,
 ) -> None:
     """
-    Update the park coordinates for an address from real driver GPS data.
-    Called when a driver marks a stop as parked.
-    Over time this gives accurate parking spots per address.
+    Update park coordinates from real driver GPS.
+    Ignores readings further than MAX_PARK_DRIFT_METRES from the stored value
+    to prevent bad GPS ruining accurate data.
     """
-    address.park_lat = park_lat
-    address.park_lng = park_lng
+    if address.park_lat is not None and address.park_lng is not None:
+        dist = _haversine_metres(address.park_lat, address.park_lng, park_lat, park_lng)
+        if dist > MAX_PARK_DRIFT_METRES:
+            return  # too far away — ignore
+
+        # Rolling average with existing value
+        address.park_lat = (address.park_lat + park_lat) / 2
+        address.park_lng = (address.park_lng + park_lng) / 2
+    else:
+        address.park_lat = park_lat
+        address.park_lng = park_lng
+
     session.add(address)
     session.commit()
 
 
+# ---------------------------------------------------------------------------
+# Update door coordinates (called on Picture button)
+# ---------------------------------------------------------------------------
+
+def update_door_coordinates(
+    address: Address,
+    door_lat: float,
+    door_lng: float,
+    session: Session,
+) -> None:
+    """
+    Update door coordinates from real driver GPS taken at moment of photo.
+    Ignores readings further than MAX_DOOR_DRIFT_METRES from stored value.
+    """
+    if address.door_lat is not None and address.door_lng is not None:
+        dist = _haversine_metres(address.door_lat, address.door_lng, door_lat, door_lng)
+        if dist > MAX_DOOR_DRIFT_METRES:
+            return  # too far — ignore
+
+        # Rolling average
+        address.door_lat = (address.door_lat + door_lat) / 2
+        address.door_lng = (address.door_lng + door_lng) / 2
+    else:
+        address.door_lat = door_lat
+        address.door_lng = door_lng
+
+    session.add(address)
+    session.commit()
+
+
+# ---------------------------------------------------------------------------
+# Bulk geocode
+# ---------------------------------------------------------------------------
+
 def bulk_geocode(addresses: list[Address], session: Session) -> dict[int, str]:
-    """
-    Geocode a list of addresses that are missing coordinates.
-    Skips any that already have coordinates cached.
-
-    Returns a dict of {address_id: error_message} for any that failed,
-    so the caller can surface warnings without aborting the whole batch.
-    """
     errors: dict[int, str] = {}
-
     for address in addresses:
         if address.door_lat is not None:
-            continue  # already cached
+            continue
         try:
             get_coordinates(address, session)
         except (CoordinateError, AddressNotFoundError) as exc:
             errors[address.id] = str(exc)
-
     return errors

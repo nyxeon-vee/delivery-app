@@ -9,13 +9,19 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 // ── Icons ──────────────────────────────────────────────────────────────────
 
 /** @param {number} num @param {boolean} done */
-function makeStopIcon(num, done) {
+function makeStopIcon(num, done, is_depot) {
   return L.divIcon({
     className: "",
-    html: `<div class="map-pin" style="background:${done ? "#444" : "#f5c518"};">
-             <div class="map-pin-inner" style="color:#000;font-weight:900;font-size:13px;transform:rotate(45deg);">${num}</div>
-           </div>`,
-    iconSize: [36, 36], iconAnchor: [18, 36],
+    html: `<div style="
+      background:${is_depot ? "#64b4ff" : "#f5c518"};
+      color:#000; width:32px; height:32px; border-radius:50%;
+      display:flex; align-items:center; justify-content:center;
+      font-family:'Barlow',sans-serif; font-weight:900; font-size:13px;
+      border: 2px solid #000; box-shadow:0 2px 6px rgba(0,0,0,0.5);
+      opacity:${done ? 0 : 1};
+    ">${num}</div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
   });
 }
 
@@ -37,7 +43,7 @@ STOPS.forEach((stop) => {
   if (!stop.park_lat || !stop.park_lng) return;
 
   const marker = L.marker([stop.park_lat, stop.park_lng], {
-    icon: makeStopIcon(stop.position, stop.done),
+    icon: makeStopIcon(stop.position, stop.done, stop.is_depot),
   }).addTo(map);
 
   marker.on("click", () => openPinCard(stop));

@@ -256,6 +256,7 @@
         <tr>
           <th style="width:10mm;">Load</th>
           <th style="width:12mm;">Stop</th>
+          <th style="width:10mm;text-align:center;">Order</th>
           <th>Address</th>
           <th style="width:16mm;text-align:center;">🍎 Grocery</th>
           <th style="width:16mm;text-align:center;">🧀 Chilled</th>
@@ -271,6 +272,7 @@
             Stop {{ stop.position }}<br/>
             <span class="order-ref">{{ stop.order.order_ref }}</span>
           </td>
+          <td class="load-num">{{ stop.order.order_ref[-2:] }}</td>
           <td>
             <div class="address-main">
               {{ stop.order.address.premise }} {{ stop.order.address.street }}
@@ -297,9 +299,9 @@
       </tbody>
           <tfoot>
       <tr>
-        <td colspan="3" style="text-align:right; font-weight:700; font-size:9pt;
-                               text-transform:uppercase; letter-spacing:0.5px;
-                               padding: 8px 8px; border-top: 2px solid #000;">
+        <td colspan="4" style="text-align:right; font-weight:700; font-size:9pt;
+                       text-transform:uppercase; letter-spacing:0.5px;
+                       padding: 8px 8px; border-top: 2px solid #000;">
           Route totals
         </td>
         <td class="crate-cell" style="border-top:2px solid #000; font-size:14pt;">
