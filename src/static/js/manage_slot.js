@@ -426,11 +426,12 @@ async function drop(e) {
   );
 
   const data = await resp.json();
-  if (!resp.ok) {
+  if (resp.ok) {
+    window.location.reload();
+  } else {
     alert("Rearrange error: " + (data.error || resp.status));
     window.location.reload();
-  }
-}
+  }}
 
 window.dragStart = dragStart;
 window.dragOver  = dragOver;
