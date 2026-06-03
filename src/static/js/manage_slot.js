@@ -14,12 +14,13 @@ ROUTES.forEach((route) => {
   const canvas = document.getElementById(`scatter-${route.index}`);
   if (!canvas) return;
 
-  // Use ResizeObserver so we draw after the column is actually laid out
+  const depot        = window[`routeDepot_${route.index}`] || null;
+  const depotToFirst = window[`routeDepotToFirst_${route.index}`] || 0;
   const observer = new ResizeObserver((entries) => {
     for (const entry of entries) {
       if (entry.contentRect.width > 0) {
-        drawScatter(canvas, stops, route.index);
-        observer.disconnect(); // draw once then stop watching
+        drawScatter(canvas, stops, route.index, depot, depotToFirst);
+        observer.disconnect();
       }
     }
   });
@@ -37,7 +38,7 @@ ROUTES.forEach((route) => {
  * @param {Array} stops
  * @param {number} routeIndex
  */
-function drawScatter(canvas, stops, routeIndex) {
+function drawScatter(canvas, stops, routeIndex, depot, depotToFirst) {
   window.onerror = (msg, src, line, col, err) => {
   console.error("JS Error:", msg, "at", src, line, col, err);
 };
@@ -78,6 +79,16 @@ function drawScatter(canvas, stops, routeIndex) {
   // ── Background ────────────────────────────────────────────────────────
   ctx.fillStyle = COL_SURFACE;
   ctx.fillRect(0, 0, W, H);
+
+  // ── Loading zone (red tint for first 20 minutes) ──────────────────────
+  const loadingEndX = xOf(SLOT_START_MINS + LOADING_MINS);
+  ctx.fillStyle = "rgba(255,90,90,0.10)";
+  ctx.fillRect(PAD.left, PAD.top, loadingEndX - PAD.left, plotH);
+  // Loading zone label
+  ctx.fillStyle = "rgba(255,90,90,0.5)";
+  ctx.font      = "9px monospace";
+  ctx.textAlign = "left";
+  ctx.fillText("loading", PAD.left + 2, PAD.top + plotH - 4);
 
   // ── Grid lines ────────────────────────────────────────────────────────
   ctx.strokeStyle = COL_BORDER;
@@ -137,13 +148,17 @@ function drawScatter(canvas, stops, routeIndex) {
   }
 
   // ── Predicted dots (grey) ─────────────────────────────────────────────
-  // Estimate arrival time: slot start + loading + cumulative est_seconds so far
-  let cumMins = SLOT_START_MINS + LOADING_MINS;
+  // Depot depart is always at slot_start + loading_time
+  const depotDepartX = xOf(SLOT_START_MINS + LOADING_MINS);
+  const depotDepartY = PAD.top + plotH + 8; // below the plot area
+
+  let cumMins = SLOT_START_MINS + LOADING_MINS + (depotToFirst / 60);
   const predictedPoints = stops.map((stop, idx) => {
     const arrivalMins = cumMins;
     cumMins += (stop.est_seconds + (stop.drive_to_next || 0)) / 60;
     return { x: xOf(arrivalMins), y: yOf(idx + 1), stop };
   });
+  const depotReturnX = xOf(cumMins);  // predicted return time
 
   // Draw predicted line
   ctx.strokeStyle = COL_BORDER;
@@ -164,6 +179,40 @@ function drawScatter(canvas, stops, routeIndex) {
     ctx.fillStyle = p.stop.flagged ? "#ff5a5a88" : COL_MUTED;
     ctx.fill();
   });
+
+  // ── Depot predicted markers (diamond shape) ──────────────────────────
+  function drawDiamond(x, y, size, color) {
+    ctx.beginPath();
+    ctx.moveTo(x, y - size);
+    ctx.lineTo(x + size, y);
+    ctx.lineTo(x, y + size);
+    ctx.lineTo(x - size, y);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  // Depart diamond at bottom edge of plot
+  drawDiamond(depotDepartX, PAD.top + plotH, 5, "rgba(100,180,255,0.8)");
+  // Return diamond
+  if (depotReturnX <= PAD.left + plotW) {
+    drawDiamond(depotReturnX, PAD.top + plotH, 5, "rgba(100,180,255,0.5)");
+  }
+
+  // ── Actual depot dots ─────────────────────────────────────────────────
+  if (depot) {
+    [
+      { info: depot.start, label: "depart" },
+      { info: depot.end,   label: "return" },
+    ].forEach(({ info, label }) => {
+      if (!info.completed_at) return;
+      const d = new Date(info.completed_at + "Z");
+      if (isNaN(d.getTime())) return;
+      const mins = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+      const x = xOf(mins);
+      drawDiamond(x, PAD.top + plotH, 6, "#64b4ff");
+    });
+  }
 
   // ── Actual dots (green/accent) ────────────────────────────────────────
   const actualPoints = stops
@@ -202,6 +251,7 @@ function drawScatter(canvas, stops, routeIndex) {
   ctx.font      = "11px monospace";
   ctx.textAlign = "left";
 
+  // predicted
   ctx.beginPath();
   ctx.arc(PAD.left + 8, PAD.top + 8, 4, 0, Math.PI * 2);
   ctx.fillStyle = COL_MUTED;
@@ -209,12 +259,18 @@ function drawScatter(canvas, stops, routeIndex) {
   ctx.fillStyle = COL_MUTED;
   ctx.fillText("predicted", PAD.left + 16, PAD.top + 12);
 
+  // actual
   ctx.beginPath();
   ctx.arc(PAD.left + 90, PAD.top + 8, 4, 0, Math.PI * 2);
   ctx.fillStyle = COL_GREEN;
   ctx.fill();
   ctx.fillStyle = COL_GREEN;
   ctx.fillText("actual", PAD.left + 98, PAD.top + 12);
+
+  // depot diamond
+  drawDiamond(PAD.left + 158, PAD.top + 8, 4, "#64b4ff");
+  ctx.fillStyle = "#64b4ff";
+  ctx.fillText("depot", PAD.left + 166, PAD.top + 12);
   // ── Hover tooltip ─────────────────────────────────────────────────────
   const tooltip = document.getElementById("scatter-tooltip");
 if (!tooltip) { console.error("scatter-tooltip div not found"); return; }
@@ -235,35 +291,49 @@ if (!tooltip) { console.error("scatter-tooltip div not found"); return; }
       const dx = cx - p.x;
       const dy = cy - p.y;
       if (Math.sqrt(dx*dx + dy*dy) < 10) {
+        const s = stops[i];
         hit = {
-          label:     `Stop ${i + 1}`,
-          predicted: stops[i].predicted_arrival || "–",
-          actual:    null,
-          flagged:   stops[i].flagged,
+          label:         `Stop ${i + 1}`,
+          address:       s.address || null,
+          customer:      s.customer || null,
+          predicted:     s.predicted_arrival || "–",
+          actual:        null,
+          flagged:       s.flagged,
+          crates:        s.total_crates || null,
+          drive_to_next: s.drive_to_next || 0,
         };
       }
     });
 
-    actualPoints.forEach((p, i) => {
+    actualPoints.forEach((p) => {
       const dx = cx - p.x;
       const dy = cy - p.y;
       if (Math.sqrt(dx*dx + dy*dy) < 10) {
         const raw = p.stop.completed_at.endsWith("Z") ? p.stop.completed_at : p.stop.completed_at + "Z";
         const d = new Date(raw);
         hit = {
-          label:     `Stop ${p.stop.position}`,
-          predicted: p.stop.predicted_arrival || "–",
-          actual: `${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}`,
-          flagged:   p.stop.flagged,
+          label:         `Stop ${p.stop.position}`,
+          address:       p.stop.address || null,
+          customer:      p.stop.customer || null,
+          predicted:     p.stop.predicted_arrival || "–",
+          actual:        `${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}`,
+          flagged:       p.stop.flagged,
+          crates:        p.stop.total_crates || null,
+          drive_to_next: p.stop.drive_to_next || 0,
         };
       }
     });
 
     if (hit) {
       let html = `<strong>${hit.label}</strong><br/>`;
+      if (hit.address)  html += `<span style="color:#aaa">${hit.address}</span><br/>`;
+      if (hit.customer) html += `<span style="color:#aaa">${hit.customer}</span><br/>`;
       html += `⏱ Predicted: ${hit.predicted}<br/>`;
-      if (hit.actual) html += `✓ Actual: <span style="color:#3ddc84">${hit.actual}</span><br/>`;
-      if (hit.flagged) html += `<span style="color:#ff5a5a">⚠ Overflow</span>`;
+      if (hit.actual)   html += `✓ Actual: <span style="color:#3ddc84">${hit.actual}</span><br/>`;
+      if (hit.crates)   html += `📦 ${hit.crates} crates`;
+      if (hit.drive_to_next) html += ` · 🚗 ${Math.round(hit.drive_to_next / 60)}min to next`;
+      html += "<br/>";
+      if (hit.flagged)  html += `<span style="color:#ff5a5a">⚠ Overflow</span>`;
       tooltip.innerHTML = html;
       tooltip.style.display  = "block";
       tooltip.style.left     = `${e.clientX + 14}px`;
@@ -431,7 +501,8 @@ async function drop(e) {
   } else {
     alert("Rearrange error: " + (data.error || resp.status));
     window.location.reload();
-  }}
+  }
+}
 
 window.dragStart = dragStart;
 window.dragOver  = dragOver;

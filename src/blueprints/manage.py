@@ -64,6 +64,8 @@ def _predicted_arrivals(route: Route, session: Session) -> dict[int, str]:
         matrix = None
 
     current = datetime.combine(route.date, route.slot_start) + timedelta(minutes=20)
+    if matrix and len(stops) > 1:
+        current += timedelta(seconds=matrix[0][1])
     arrivals: dict[int, str] = {}
 
     for i, stop in enumerate(delivery_stops):
@@ -245,6 +247,7 @@ def slot_overview(store_id: int, date_str: str, slot_str: str) -> str:
                 for i, stop in enumerate(delivery_stops)
                 if i + 2 < len(stops)
             }
+            drive_seconds[route.route_index][0] = matrix[0][1] if delivery_stops else 0
         except Exception:
             drive_seconds[route.route_index] = {}
 

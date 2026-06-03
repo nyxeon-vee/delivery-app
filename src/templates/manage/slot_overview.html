@@ -68,11 +68,31 @@
             completed_at:      {{ stop.order.completed_at.isoformat() | tojson if stop.order.completed_at else "null" }},
             parked_at:         {{ stop.order.parked_at.isoformat() | tojson if stop.order.parked_at else "null" }},
             predicted_arrival: {{ predicted[route.route_index][stop.position] | tojson }},
-            drive_to_next: {{ drive_seconds[route.route_index][stop.position] | default(0) }},
+            drive_to_next:     {{ drive_seconds[route.route_index][stop.position] | default(0) }},
+            address:           {{ (stop.order.address.premise + " " + stop.order.address.street + ", " + stop.order.address.postcode) | tojson }},
+            customer:          {{ stop.order.customer.full_name | tojson if stop.order.customer else "null" }},
+            crates_grocery:    {{ stop.order.crates_grocery }},
+            crates_chilled:    {{ stop.order.crates_chilled }},
+            crates_frozen:     {{ stop.order.crates_frozen }},
+            total_crates:      {{ stop.order.total_crates }},
             },
             {% endfor %}
           ];
-          window[`routeStops_{{ route.route_index }}`] = stops;
+          // Depot info for scatter bookends
+          const depotStart = {
+            is_done:      {{ "true" if stops[0].order.is_done else "false" }},
+            completed_at: {{ stops[0].order.completed_at.isoformat() | tojson if stops[0].order.completed_at else "null" }},
+            label:        "Depot depart",
+          };
+          const depotToFirstSecs = {{ drive_seconds[route.route_index][0] | default(0) }};
+          window[`routeDepotToFirst_{{ route.route_index }}`] = depotToFirstSecs;
+          const depotEnd = {
+            is_done:      {{ "true" if stops[-1].order.is_done else "false" }},
+            completed_at: {{ stops[-1].order.completed_at.isoformat() | tojson if stops[-1].order.completed_at else "null" }},
+            label:        "Depot return",
+          };
+          window[`routeStops_{{ route.route_index }}`]     = stops;
+          window[`routeDepot_{{ route.route_index }}`]     = { start: depotStart, end: depotEnd };
         })();
         </script>
 
