@@ -346,3 +346,9 @@ select:focus { border-color: var(--accent); }
   background: var(--border);
 }
 .timeline-circle-line--done { background: var(--green); }
+
+/* ── Drag and drop ────────────────────────────────────────── */
+.manage-stop-card[draggable="true"] { cursor: grab; }
+.manage-stop-card[draggable="true"]:active { cursor: grabbing; }
+.manage-stop-card.dragging { opacity: 0.4; border-style: dashed; }
+.manage-stop-card.drag-over { border-color: var(--accent); background: rgba(245,197,24,0.06); }

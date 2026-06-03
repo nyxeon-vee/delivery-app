@@ -366,3 +366,73 @@ async function removeStop(slotStr, routeIndex, stopPosition) {
 window.optimiseRoute = optimiseRoute;
 window.lockRoute     = lockRoute;
 window.removeStop    = removeStop;
+
+// ── Drag and drop rearrange ───────────────────────────────────────────────
+
+/** @type {HTMLElement | null} */
+let dragSrc = null;
+
+function dragStart(e) {
+  dragSrc = e.currentTarget;
+  e.currentTarget.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", e.currentTarget.dataset.stopId);
+}
+
+function dragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  if (e.currentTarget !== dragSrc) {
+    e.currentTarget.classList.add("drag-over");
+  }
+}
+
+function dragEnd(e) {
+  e.currentTarget.classList.remove("dragging");
+  document.querySelectorAll(".drag-over").forEach(el => el.classList.remove("drag-over"));
+}
+
+async function drop(e) {
+  e.preventDefault();
+  const target = e.currentTarget;
+  target.classList.remove("drag-over");
+
+  if (!dragSrc || dragSrc === target) return;
+  if (dragSrc.dataset.route !== target.dataset.route) return;
+
+  const routeIndex = parseInt(dragSrc.dataset.route);
+  const list       = target.closest(".route-stop-list");
+
+  const cards  = [...list.querySelectorAll("[data-stop-id]")];
+  const srcIdx = cards.indexOf(dragSrc);
+  const tgtIdx = cards.indexOf(target);
+
+  if (srcIdx < tgtIdx) {
+    target.after(dragSrc);
+  } else {
+    target.before(dragSrc);
+  }
+
+  const newOrder = [...list.querySelectorAll("[data-stop-id]")]
+    .map(el => parseInt(el.dataset.stopId));
+
+  const resp = await fetch(
+    `/manage/${STORE_ID}/${DATE_STR}/${SLOT_STR}/${routeIndex}/rearrange`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ positions: newOrder }),
+    }
+  );
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    alert("Rearrange error: " + (data.error || resp.status));
+    window.location.reload();
+  }
+}
+
+window.dragStart = dragStart;
+window.dragOver  = dragOver;
+window.dragEnd   = dragEnd;
+window.drop      = drop;

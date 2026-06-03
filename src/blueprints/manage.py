@@ -1,36 +1,39 @@
 from __future__ import annotations
-from services.optimiser import _build_matrix, _coord_for
-from datetime import date, time, datetime, timedelta
+
+from datetime import date, time, datetime, timedelta, timezone
+from io import BytesIO
+import base64
 import json
-from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
+
+import qrcode
+from flask import Blueprint, Response, abort, jsonify, render_template, request
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
-import qrcode
-import base64
-from io import BytesIO
-from datetime import timezone
-import qrcode
 from zoneinfo import ZoneInfo
+
 from database import get_session
 from models import Address, Customer, Order, Route, RouteStop, Store
 from services.coordinates import CoordinateError, get_coordinates
-from services.optimiser import OptimiserError, optimise_route, reassign_flagged_stops
+from services.optimiser import (
+    OptimiserError, _build_matrix,
+    insert_stop, optimise_route, reassign_flagged_stops,
+)
 
 manage_bp = Blueprint("manage", __name__, url_prefix="/manage")
 
-
 LOCAL_TZ = ZoneInfo("Europe/London")
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _fmt_local(dt) -> str | None:
+def _fmt_local(dt: datetime | None) -> str | None:
     if dt is None:
         return None
     if dt.tzinfo is None:
-        # SQLite strips tzinfo — assume UTC and convert to local
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(LOCAL_TZ).strftime('%H:%M')
+
 
 def _parse_date(date_str: str) -> date:
     try:
@@ -46,42 +49,38 @@ def _parse_slot(slot_str: str) -> tuple[time, time]:
     except (ValueError, IndexError):
         abort(400, f"Invalid slot format '{slot_str}', expected HHMM-HHMM")
 
+
 def _predicted_arrivals(route: Route, session: Session) -> dict[int, str]:
     stops = sorted(route.stops, key=lambda s: s.position)
     delivery_stops = stops[1:-1]
     if not delivery_stops:
         return {}
 
-    # Build drive time matrix for all stops including depot
-    all_stops = stops  # include depot start and end
-    addresses = [s.order.address for s in all_stops]
+    addresses = [s.order.address for s in stops]
 
     try:
         matrix = _build_matrix(addresses, session)
     except Exception:
-        matrix = None  # fall back to dwell-only if matrix fails
+        matrix = None
 
     current = datetime.combine(route.date, route.slot_start) + timedelta(minutes=20)
     arrivals: dict[int, str] = {}
 
     for i, stop in enumerate(delivery_stops):
         arrivals[stop.position] = current.strftime("%H:%M")
-
         dwell = timedelta(seconds=stop.order.estimated_stop_seconds)
-
         if matrix:
-            # i+1 because all_stops[0] is depot, delivery_stops[i] is all_stops[i+1]
             from_idx = i + 1
-            to_idx   = i + 2  # next stop (or end depot)
-            if to_idx < len(all_stops):
-                drive_seconds = matrix[from_idx][to_idx]
-                current += dwell + timedelta(seconds=drive_seconds)
+            to_idx   = i + 2
+            if to_idx < len(stops):
+                current += dwell + timedelta(seconds=matrix[from_idx][to_idx])
             else:
                 current += dwell
         else:
             current += dwell
 
     return arrivals
+
 
 def _get_route_or_404(
     session: Session, store_id: int, route_date: date,
@@ -136,9 +135,8 @@ def _all_day_routes(session: Session, store_id: int, route_date: date) -> list[R
 
 def _get_or_create_store_order(
     store: Store, route_date: date, session: Session,
-    role: str = "start", route_index: int = 1
+    role: str = "start", route_index: int = 1,
 ) -> Order:
-    """One depot order per route per role — never shared between routes."""
     ref = f"DEPOT-{role.upper()}-{store.id}-{route_date.strftime('%d%m%Y')}-R{route_index}"
     existing = session.execute(
         select(Order).where(Order.order_ref == ref)
@@ -156,36 +154,29 @@ def _get_or_create_store_order(
 
 
 def _unassigned_orders(session: Session, store_id: int, route_date: date) -> list[Order]:
-    """Orders for this store/date that are not yet on any route."""
-    date_tag = route_date.strftime("%d%m%Y")
-    # All orders assigned to routes on this date
+    date_tag     = route_date.strftime("%d%m%Y")
     assigned_ids = set(session.execute(
         select(RouteStop.order_id)
         .join(Route)
         .where(Route.store_id == store_id, Route.date == route_date)
     ).scalars().all())
-
     return list(session.execute(
         select(Order)
         .where(
             Order.order_ref.like(f"{store_id}XX{date_tag}%"),
             ~Order.id.in_(assigned_ids) if assigned_ids else True,
         )
-        .options(
-            selectinload(Order.address),
-            selectinload(Order.customer),
-        )
+        .options(selectinload(Order.address), selectinload(Order.customer))
     ).scalars().all())
 
 
 def _group_by_slot(routes: list[Route]) -> dict[str, dict]:
-    """Group routes by slot key, returning ordered dict."""
     slots: dict[str, dict] = {}
     for route in routes:
         key = f"{route.slot_start.strftime('%H%M')}-{route.slot_end.strftime('%H%M')}"
         if key not in slots:
             slots[key] = {
-                "label": f"{route.slot_start.strftime('%H:%M')}–{route.slot_end.strftime('%H:%M')}",
+                "label":      f"{route.slot_start.strftime('%H:%M')}–{route.slot_end.strftime('%H:%M')}",
                 "slot_start": route.slot_start,
                 "slot_end":   route.slot_end,
                 "routes":     [],
@@ -195,7 +186,7 @@ def _group_by_slot(routes: list[Route]) -> dict[str, dict]:
 
 
 # ---------------------------------------------------------------------------
-# /manage  — store + date picker
+# /manage
 # ---------------------------------------------------------------------------
 
 @manage_bp.route("/")
@@ -219,10 +210,11 @@ def day_view(store_id: int, date_str: str) -> str:
     routes     = _all_day_routes(session, store_id, route_date)
     slots      = _group_by_slot(routes)
     unassigned = _unassigned_orders(session, store_id, route_date)
+    store_data = {"id": store.id, "name": store.name}
     session.close()
     return render_template(
         "manage/day.html",
-        store=store, date_str=date_str,
+        store=store_data, date_str=date_str,
         slots=slots, unassigned=unassigned,
     )
 
@@ -238,12 +230,14 @@ def slot_overview(store_id: int, date_str: str, slot_str: str) -> str:
     session = get_session()
     store   = session.get(Store, store_id) or abort(404, "Store not found")
     routes  = _slot_routes(session, store_id, route_date, slot_start, slot_end)
-    predicted = {route.route_index: _predicted_arrivals(route, session) for route in routes}
+
+    predicted = {r.route_index: _predicted_arrivals(r, session) for r in routes}
+
     drive_seconds: dict[int, dict[int, int]] = {}
     for route in routes:
-        stops = sorted(route.stops, key=lambda s: s.position)
+        stops          = sorted(route.stops, key=lambda s: s.position)
         delivery_stops = stops[1:-1]
-        addresses = [s.order.address for s in stops]
+        addresses      = [s.order.address for s in stops]
         try:
             matrix = _build_matrix(addresses, session)
             drive_seconds[route.route_index] = {
@@ -253,16 +247,16 @@ def slot_overview(store_id: int, date_str: str, slot_str: str) -> str:
             }
         except Exception:
             drive_seconds[route.route_index] = {}
-    session.close()
+
     actual = {
-    route.route_index: {
-        stop.position: _fmt_local(stop.order.completed_at)
-        for stop in route.stops
-        if stop.order.completed_at
+        route.route_index: {
+            stop.position: _fmt_local(stop.order.completed_at)
+            for stop in route.stops
+            if stop.order.completed_at
+        }
+        for route in routes
     }
-    for route in routes
-}
-    
+
     routes_json = json.dumps([
         {
             "index":     route.route_index,
@@ -284,25 +278,32 @@ def slot_overview(store_id: int, date_str: str, slot_str: str) -> str:
         }
         for route in routes
     ])
+
+    store_data = {"id": store.id, "name": store.name}
+    session.close()
+
     return render_template(
         "manage/slot_overview.html",
-        store=store, date_str=date_str, slot_str=slot_str, drive_seconds=drive_seconds,
-        slot_start=slot_start, slot_end=slot_end,actual=actual,
-        routes=routes, predicted=predicted, routes_json=routes_json,
+        store=store_data, date_str=date_str, slot_str=slot_str,
+        slot_start=slot_start, slot_end=slot_end,
+        routes=routes, predicted=predicted, actual=actual,
+        drive_seconds=drive_seconds, routes_json=routes_json,
     )
 
+
 # ---------------------------------------------------------------------------
-# Add route  POST /manage/<store>/<date>/<slot>/add_route
+# Add route
 # ---------------------------------------------------------------------------
 
 @manage_bp.route("/<int:store_id>/<date_str>/<slot_str>/add_route", methods=["POST"])
 def add_route(store_id: int, date_str: str, slot_str: str) -> tuple[Response, int]:
     route_date           = _parse_date(date_str)
     slot_start, slot_end = _parse_slot(slot_str)
-    session = get_session()
-    store   = session.get(Store, store_id) or abort(404, "Store not found")
+    session    = get_session()
+    store      = session.get(Store, store_id) or abort(404, "Store not found")
     existing   = _slot_routes(session, store_id, route_date, slot_start, slot_end)
     next_index = max((r.route_index for r in existing), default=0) + 1
+
     route = Route(
         store_id=store_id, date=route_date,
         slot_start=slot_start, slot_end=slot_end,
@@ -311,6 +312,7 @@ def add_route(store_id: int, date_str: str, slot_str: str) -> tuple[Response, in
     )
     session.add(route)
     session.flush()
+
     depot_start = _get_or_create_store_order(store, route_date, session, role="start", route_index=next_index)
     depot_end   = _get_or_create_store_order(store, route_date, session, role="end",   route_index=next_index)
     session.add(RouteStop(route=route, order=depot_start, position=0))
@@ -321,7 +323,7 @@ def add_route(store_id: int, date_str: str, slot_str: str) -> tuple[Response, in
 
 
 # ---------------------------------------------------------------------------
-# Add order  POST /manage/<store>/<date>/add_order
+# Add order
 # ---------------------------------------------------------------------------
 
 @manage_bp.route("/<int:store_id>/<date_str>/add_order", methods=["POST"])
@@ -329,15 +331,13 @@ def add_order(store_id: int, date_str: str) -> tuple[Response, int]:
     route_date = _parse_date(date_str)
     body: dict[str, object] = request.get_json(silent=True) or {}
 
-    # Validate required fields
     required = ["first_name", "last_name", "phone", "premise", "street", "postcode"]
-    missing = [f for f in required if not body.get(f)]
+    missing  = [f for f in required if not body.get(f)]
     if missing:
         return jsonify({"error": f"Missing fields: {', '.join(missing)}"}), 400
 
     session = get_session()
 
-    # Address — reuse if same premise+postcode exists
     address = session.execute(
         select(Address).where(
             Address.premise  == str(body["premise"]),
@@ -355,14 +355,12 @@ def add_order(store_id: int, date_str: str) -> tuple[Response, int]:
         session.add(address)
         session.flush()
 
-    # Geocode if missing
     try:
         get_coordinates(address, session)
     except CoordinateError as exc:
         session.close()
         return jsonify({"error": f"Geocoding failed: {exc}"}), 502
 
-    # Customer — reuse if same name+phone exists
     customer = session.execute(
         select(Customer).where(Customer.phone_number == str(body["phone"]))
     ).scalar_one_or_none()
@@ -377,12 +375,11 @@ def add_order(store_id: int, date_str: str) -> tuple[Response, int]:
         session.add(customer)
         session.flush()
 
-    # Build order ref: STOREID XX DDMMYYYY XX sequence
-    date_tag = route_date.strftime("%d%m%Y")
+    date_tag       = route_date.strftime("%d%m%Y")
     existing_count = session.execute(
         select(Order).where(Order.order_ref.like(f"{store_id}XX{date_tag}%"))
     ).scalars().all()
-    seq = len(existing_count) + 1
+    seq       = len(existing_count) + 1
     order_ref = f"{store_id}XX{date_tag}XX{seq:02d}"
 
     order = Order(
@@ -395,18 +392,13 @@ def add_order(store_id: int, date_str: str) -> tuple[Response, int]:
     )
     session.add(order)
     session.commit()
-
-    result = {
-        "ok":        True,
-        "order_id":  order.id,
-        "order_ref": order_ref,
-    }
+    result = {"ok": True, "order_id": order.id, "order_ref": order_ref}
     session.close()
     return jsonify(result), 201
 
 
 # ---------------------------------------------------------------------------
-# Add stop to route  POST /manage/<store>/<date>/<slot>/<index>/add_stop
+# Add stop — cheapest insertion, no API calls
 # ---------------------------------------------------------------------------
 
 @manage_bp.route(
@@ -441,30 +433,26 @@ def add_stop(
         session.close()
         return jsonify({"error": f"Geocoding failed: {exc}"}), 502
 
-    # Insert before the end-depot stop, not after it
-    last_pos  = max(s.position for s in route.stops)
-    depot_end = next(s for s in route.stops if s.position == last_pos)
-    depot_end.position = last_pos + 1
-    # New stop goes at last_pos (one before the new end-depot position)
-    session.add(RouteStop(route=route, order=order, position=last_pos))
-    session.flush()
-    # Renumber cleanly so positions are 0,1,2...n
-    for i, s in enumerate(sorted(route.stops, key=lambda s: s.position)):
-        s.position = i
-    session.flush()
-
+    # Cheapest-insertion heuristic — no API calls, uses cached drive times
     try:
-        result = optimise_route(route, session)
+        best_pos = insert_stop(route, order, session)
     except OptimiserError as exc:
         session.close()
-        return jsonify({"error": f"Optimiser error: {exc}"}), 502
+        return jsonify({"error": f"Insert error: {exc}"}), 502
 
+    session.add(RouteStop(route=route, order=order, position=best_pos))
+    session.flush()
+
+    # Renumber cleanly
+    for i, s in enumerate(sorted(route.stops, key=lambda s: s.position)):
+        s.position = i
+    session.commit()
     session.close()
-    return jsonify({"ok": True, "optimise_result": result}), 201
+    return jsonify({"ok": True, "position": best_pos}), 201
 
 
 # ---------------------------------------------------------------------------
-# Remove stop  DELETE /manage/<store>/<date>/<slot>/<index>/remove_stop/<pos>
+# Remove stop
 # ---------------------------------------------------------------------------
 
 @manage_bp.route(
@@ -493,7 +481,7 @@ def remove_stop(
     session.flush()
     for i, s in enumerate(sorted(
         [s for s in route.stops if s.id != stops[stop_index].id],
-        key=lambda s: s.position
+        key=lambda s: s.position,
     )):
         s.position = i
     session.commit()
@@ -502,7 +490,57 @@ def remove_stop(
 
 
 # ---------------------------------------------------------------------------
-# Optimise  POST /manage/<store>/<date>/<slot>/<index>/optimise
+# Rearrange — drag and drop
+# ---------------------------------------------------------------------------
+
+@manage_bp.route(
+    "/<int:store_id>/<date_str>/<slot_str>/<int:route_index>/rearrange",
+    methods=["POST"],
+)
+def rearrange(
+    store_id: int, date_str: str, slot_str: str, route_index: int
+) -> tuple[Response, int]:
+    """
+    Body: { "positions": [stop_id, stop_id, ...] }
+    Ordered list of RouteStop IDs for delivery stops only.
+    Depot stops stay fixed at position 0 and last.
+    """
+    body: dict[str, object] = request.get_json(silent=True) or {}
+    new_order: list[int]    = list(body.get("positions", []))  # type: ignore[arg-type]
+
+    if not new_order:
+        return jsonify({"error": "positions list required"}), 400
+
+    route_date           = _parse_date(date_str)
+    slot_start, slot_end = _parse_slot(slot_str)
+    session  = get_session()
+    route    = _get_route_or_404(session, store_id, route_date, slot_start, slot_end, route_index)
+
+    if route.is_locked:
+        session.close()
+        return jsonify({"error": "Route is locked"}), 409
+
+    stops        = sorted(route.stops, key=lambda s: s.position)
+    depot_end    = stops[-1]
+    stop_map     = {s.id: s for s in stops}
+    delivery_ids = {s.id for s in stops[1:-1]}
+
+    if set(new_order) != delivery_ids:
+        session.close()
+        return jsonify({"error": "positions must contain all non-depot stop IDs"}), 400
+
+    stop_map[stops[0].id].position = 0
+    for new_pos, stop_id in enumerate(new_order, start=1):
+        stop_map[stop_id].position = new_pos
+    depot_end.position = len(new_order) + 1
+
+    session.commit()
+    session.close()
+    return jsonify({"ok": True}), 200
+
+
+# ---------------------------------------------------------------------------
+# Optimise
 # ---------------------------------------------------------------------------
 
 @manage_bp.route(
@@ -535,7 +573,7 @@ def optimise(
 
 
 # ---------------------------------------------------------------------------
-# Lock  POST /manage/<store>/<date>/<slot>/<index>/lock
+# Lock
 # ---------------------------------------------------------------------------
 
 @manage_bp.route(
@@ -561,12 +599,11 @@ def lock_route(
 
 
 # ---------------------------------------------------------------------------
-# Print  GET /manage/<store>/<date>/<slot>/<index>/print
+# Print
 # ---------------------------------------------------------------------------
 
 def _make_qr_b64(data: str) -> str:
-    """Generate a QR code and return it as a base64-encoded PNG string."""
-    qr  = qrcode.QRCode(box_size=6, border=2)
+    qr = qrcode.QRCode(box_size=6, border=2)
     qr.add_data(data)
     qr.make(fit=True)
     img = qr.make_image(fill_color="black", back_color="white")
@@ -585,18 +622,18 @@ def print_route(
     store   = session.get(Store, store_id) or abort(404, "Store not found")
     route   = _get_route_or_404(session, store_id, route_date, slot_start, slot_end, route_index)
 
-    # Delivery stops only, reversed for last-in-first-out loading order
-    stops = sorted(route.stops, key=lambda s: s.position)
+    stops          = sorted(route.stops, key=lambda s: s.position)
     delivery_stops = list(reversed(stops[1:-1]))
 
-    # QR encodes the driver URL for this route
-    qr_url  = f"https://th3c4t:5000/driver/{route.qr_key}"
-    qr_b64  = _make_qr_b64(qr_url)
+    qr_url = f"https://th3c4t:5000/driver/{route.qr_key}"
+    qr_b64 = _make_qr_b64(qr_url)
 
+    store_data = {"id": store.id, "name": store.name}
     session.close()
+
     return render_template(
         "manage/print.html",
-        store=store,
+        store=store_data,
         route=route,
         date_str=date_str,
         slot_str=slot_str,
@@ -605,4 +642,3 @@ def print_route(
         qr_url=qr_url,
         now=datetime.utcnow().strftime("%d/%m/%Y %H:%M"),
     )
-

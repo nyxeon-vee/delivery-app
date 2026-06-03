@@ -118,7 +118,14 @@
           {% for stop in delivery_stops %}
           <div class="manage-stop-card
                        {{ 'manage-stop-card--done' if stop.order.is_done else '' }}
-                       {{ 'manage-stop-card--flagged' if stop.is_flagged else '' }}">
+                       {{ 'manage-stop-card--flagged' if stop.is_flagged else '' }}"
+               draggable="{{ 'false' if route.is_locked else 'true' }}"
+               data-stop-id="{{ stop.id }}"
+               data-route="{{ route.route_index }}"
+               ondragstart="dragStart(event)"
+               ondragover="dragOver(event)"
+               ondrop="drop(event)"
+               ondragend="dragEnd(event)">
             <div class="manage-stop-top">
               <span class="stop-num-badge">{{ loop.index }}</span>
               <div style="flex:1;">

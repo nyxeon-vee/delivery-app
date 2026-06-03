@@ -248,6 +248,72 @@ def _route_duration(
             total += order_sequence[i + 1].estimated_stop_seconds
     return total
 
+
+# ---------------------------------------------------------------------------
+# Cheap insert: find best position for a new stop without full API call
+# ---------------------------------------------------------------------------
+
+def insert_stop(route: Route, new_order: Order, session: Session) -> int:
+    """
+    Find the best position to insert new_order into route using a
+    cheapest-insertion heuristic.
+
+    Uses cached drive times only — no API calls. Falls back to
+    straight-line haversine distance for uncached pairs so it always
+    completes instantly.
+
+    Returns the position index the stop was inserted at.
+    Does NOT commit — caller is responsible.
+    """
+    from math import radians, sin, cos, sqrt, atan2
+
+    def _straight_line(a: Address, b: Address) -> float:
+        if (a.door_lat is None or a.door_lng is None
+                or b.door_lat is None or b.door_lng is None):
+            return float("inf")
+        R = 6_371_000
+        lat1, lng1 = radians(a.door_lat), radians(a.door_lng)
+        lat2, lng2 = radians(b.door_lat), radians(b.door_lng)
+        dlat = lat2 - lat1
+        dlng = lng2 - lng1
+        a_ = sin(dlat/2)**2 + cos(lat1)*cos(lat2)*sin(dlng/2)**2
+        return R * 2 * atan2(sqrt(a_), sqrt(1 - a_))
+
+    def _cost(a: Address, b: Address) -> float:
+        try:
+            o = _round_coord(_coord_for(a))
+            d = _round_coord(_coord_for(b))
+            cached = _cache_lookup(o, d, session)
+            if cached is not None:
+                return float(cached)
+        except OptimiserError:
+            pass
+        return _straight_line(a, b)
+
+    stops = sorted(route.stops, key=lambda s: s.position)
+
+    if len(stops) <= 2:
+        best_pos = 1
+    else:
+        new_addr = new_order.address
+        best_pos = 1
+        best_cost = float("inf")
+
+        for i in range(len(stops) - 1):
+            a_addr = stops[i].order.address
+            b_addr = stops[i + 1].order.address
+            detour = _cost(a_addr, new_addr) + _cost(new_addr, b_addr) - _cost(a_addr, b_addr)
+            if detour < best_cost:
+                best_cost = detour
+                best_pos  = i + 1
+
+    for stop in stops:
+        if stop.position >= best_pos:
+            stop.position += 1
+            session.add(stop)
+
+    return best_pos
+
 # ---------------------------------------------------------------------------
 # Public: optimise a route
 # ---------------------------------------------------------------------------
