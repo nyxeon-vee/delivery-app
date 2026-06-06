@@ -37,7 +37,7 @@ class Address(Base):
     door_lng: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     # Seconds per crate — updated from real delivery data over time
-    average_time_parked_per_crate: Mapped[int] = mapped_column(Integer, default=60)
+    average_time_parked_per_crate: Mapped[int] = mapped_column(Integer, default=40)
 
     # Freeform notes visible to drivers e.g. "ring bell twice", "no stairs"
     notes: Mapped[str] = mapped_column(Text, default="")  # newline-separated

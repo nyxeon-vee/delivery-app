@@ -76,14 +76,17 @@ def _cache_store(
 ) -> None:
     o = _round_coord(origin)
     d = _round_coord(dest)
-    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-    stmt = sqlite_insert(DriveTime).values(
+    # Check if already exists before inserting — works on both SQLite and PostgreSQL
+    existing = _cache_lookup(o, d, session)
+    if existing is not None:
+        return
+    row = DriveTime(
         origin_lat=o[0], origin_lng=o[1],
         dest_lat=d[0],   dest_lng=d[1],
         duration_seconds=duration_seconds,
         distance_metres=distance_metres,
-    ).on_conflict_do_nothing()
-    session.execute(stmt)
+    )
+    session.add(row)
     session.commit()
 
 # ---------------------------------------------------------------------------

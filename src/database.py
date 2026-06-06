@@ -1,14 +1,35 @@
 from __future__ import annotations
 
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session
 
-DATABASE_URL: str = "sqlite:///delivery.db"
+# ---------------------------------------------------------------------------
+# Database URL
+# ---------------------------------------------------------------------------
+# Set DATABASE_URL in .env to switch between SQLite and PostgreSQL:
+#
+#   SQLite (development):
+#     DATABASE_URL=sqlite:///delivery.db
+#
+#   PostgreSQL (production):
+#     DATABASE_URL=postgresql://user:password@localhost/routerunner
+#
+# If not set, defaults to SQLite.
+# ---------------------------------------------------------------------------
+
+DATABASE_URL: str = os.environ.get("DATABASE_URL", "sqlite:///delivery.db")
+
+# SQLite needs check_same_thread=False for Flask's threaded requests.
+# PostgreSQL doesn't need this (and doesn't accept it).
+_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False},  # needed for SQLite + Flask
+    connect_args=_connect_args,
     echo=False,  # set True to log all SQL queries while developing
+    pool_pre_ping=True,  # verify connections before use (important for PostgreSQL)
 )
 
 
@@ -23,14 +44,13 @@ def get_session() -> Session:
 
 def init_db() -> None:
     """Create all tables. Call once on app startup."""
-    # Import all models so Base knows about them before create_all
-    import models.address   # noqa: F401
-    import models.customer  # noqa: F401
-    import models.product   # noqa: F401
-    import models.order     # noqa: F401
-    import models.route     # noqa: F401
-    import models.store
-    import models.drive_time      # noqa: F401
-    import models.drive_time  # noqa: F401
+    import models.address    # noqa: F401
+    import models.customer   # noqa: F401
+    import models.product    # noqa: F401
+    import models.order      # noqa: F401
+    import models.route      # noqa: F401
+    import models.store      # noqa: F401
+    import models.drive_time # noqa: F401
+    import models.user       # noqa: F401  ← new
 
     Base.metadata.create_all(engine)
