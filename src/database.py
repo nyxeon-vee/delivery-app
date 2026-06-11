@@ -23,7 +23,14 @@ DATABASE_URL: str = os.environ.get("DATABASE_URL", "sqlite:///delivery.db")
 
 # SQLite needs check_same_thread=False for Flask's threaded requests.
 # PostgreSQL doesn't need this (and doesn't accept it).
-_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+# Force UTC session timezone on PostgreSQL so TIMESTAMP WITHOUT TIME ZONE columns
+# store and return raw UTC values — prevents the server's OS/pg timezone from
+# silently converting datetimes on the way in/out.
+_connect_args = (
+    {"check_same_thread": False}
+    if DATABASE_URL.startswith("sqlite")
+    else {"options": "-c timezone=UTC"}
+)
 
 engine = create_engine(
     DATABASE_URL,
