@@ -66,7 +66,7 @@
             est_seconds:       {{ stop.order.estimated_stop_seconds }},
             flagged:           {{ "true" if stop.is_flagged else "false" }},
             completed_at:      {{ stop.order.completed_at | swiss_iso | tojson if stop.order.completed_at else "null" }},
-            parked_at:         {{ stop.order.parked_at.isoformat() | tojson if stop.order.parked_at else "null" }},
+            parked_at:         {{ stop.order.parked_at | swiss_iso | tojson if stop.order.parked_at else "null" }},
             predicted_arrival: {{ predicted[route.route_index][stop.position] | tojson }},
             drive_to_next:     {{ drive_seconds[route.route_index][stop.position] | default(0) }},
             address:           {{ (stop.order.address.premise + " " + stop.order.address.street + ", " + stop.order.address.postcode) | tojson }},
