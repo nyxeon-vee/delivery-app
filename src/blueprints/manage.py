@@ -23,6 +23,7 @@ from services.optimiser import (
 
 manage_bp = Blueprint("manage", __name__, url_prefix="/manage")
 LOCAL_TZ  = ZoneInfo("Europe/London")
+SWISS_TZ  = ZoneInfo("Europe/Zurich")
 log       = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -35,6 +36,15 @@ def _fmt_local(dt: datetime | None) -> str | None:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(LOCAL_TZ).strftime("%H:%M")
+
+
+@manage_bp.app_template_filter("swiss_iso")
+def _swiss_iso(dt: datetime | None) -> str | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(SWISS_TZ).isoformat()
 
 
 def _parse_date(date_str: str) -> date:

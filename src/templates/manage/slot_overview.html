@@ -65,7 +65,7 @@
             done:              {{ "true" if stop.order.is_done else "false" }},
             est_seconds:       {{ stop.order.estimated_stop_seconds }},
             flagged:           {{ "true" if stop.is_flagged else "false" }},
-            completed_at:      {{ stop.order.completed_at.isoformat() | tojson if stop.order.completed_at else "null" }},
+            completed_at:      {{ stop.order.completed_at | swiss_iso | tojson if stop.order.completed_at else "null" }},
             parked_at:         {{ stop.order.parked_at.isoformat() | tojson if stop.order.parked_at else "null" }},
             predicted_arrival: {{ predicted[route.route_index][stop.position] | tojson }},
             drive_to_next:     {{ drive_seconds[route.route_index][stop.position] | default(0) }},
@@ -81,14 +81,14 @@
           // Depot info for scatter bookends
           const depotStart = {
             is_done:      {{ "true" if stops[0].order.is_done else "false" }},
-            completed_at: {{ stops[0].order.completed_at.isoformat() | tojson if stops[0].order.completed_at else "null" }},
+            completed_at: {{ stops[0].order.completed_at | swiss_iso | tojson if stops[0].order.completed_at else "null" }},
             label:        "Depot depart",
           };
           const depotToFirstSecs = {{ drive_seconds[route.route_index][0] | default(0) }};
           window[`routeDepotToFirst_{{ route.route_index }}`] = depotToFirstSecs;
           const depotEnd = {
             is_done:      {{ "true" if stops[-1].order.is_done else "false" }},
-            completed_at: {{ stops[-1].order.completed_at.isoformat() | tojson if stops[-1].order.completed_at else "null" }},
+            completed_at: {{ stops[-1].order.completed_at | swiss_iso | tojson if stops[-1].order.completed_at else "null" }},
             label:        "Depot return",
           };
           window[`routeStops_{{ route.route_index }}`]     = stops;

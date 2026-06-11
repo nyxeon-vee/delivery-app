@@ -2,6 +2,14 @@
 
 // ── Scatter graph (predicted vs actual) ───────────────────────────────────
 
+// Extract minutes-from-midnight from an ISO 8601 string without Date parsing.
+// The backend sends timestamps in Swiss local time (+02:00/+01:00), so we
+// just read the clock digits directly — no getHours() / timezone conversion.
+function isoToMins(iso) {
+  const m = iso.match(/T(\d{2}):(\d{2}):(\d{2})/);
+  return m ? parseInt(m[1]) * 60 + parseInt(m[2]) + parseInt(m[3]) / 60 : NaN;
+}
+
 const SLOT_START_MINS = SLOT_START_H * 60 + SLOT_START_M;
 const SLOT_END_MINS   = SLOT_END_H   * 60 + SLOT_END_M;
 const SLOT_DURATION   = SLOT_END_MINS - SLOT_START_MINS; // minutes
@@ -206,9 +214,8 @@ function drawScatter(canvas, stops, routeIndex, depot, depotToFirst) {
       { info: depot.end,   label: "return" },
     ].forEach(({ info, label }) => {
       if (!info.completed_at) return;
-      const d = new Date(info.completed_at + "Z");
-      if (isNaN(d.getTime())) return;
-      const mins = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+      const mins = isoToMins(info.completed_at);
+      if (isNaN(mins)) return;
       const x = xOf(mins);
       drawDiamond(x, PAD.top + plotH, 6, "#64b4ff");
     });
@@ -218,10 +225,8 @@ function drawScatter(canvas, stops, routeIndex, depot, depotToFirst) {
   const actualPoints = stops
     .map((stop, idx) => {
       if (!stop.completed_at) return null;
-      const d = new Date(stop.completed_at + "Z"); // parse as UTC
-      if (isNaN(d.getTime())) return null;
-      // getHours() automatically converts to browser's local timezone
-      const mins = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+      const mins = isoToMins(stop.completed_at);
+      if (isNaN(mins)) return null;
       return { x: xOf(mins), y: yOf(idx + 1), stop };
     })
     .filter(Boolean);
@@ -309,14 +314,13 @@ if (!tooltip) { console.error("scatter-tooltip div not found"); return; }
       const dx = cx - p.x;
       const dy = cy - p.y;
       if (Math.sqrt(dx*dx + dy*dy) < 10) {
-        const raw = p.stop.completed_at.endsWith("Z") ? p.stop.completed_at : p.stop.completed_at + "Z";
-        const d = new Date(raw);
+        const tm = p.stop.completed_at.match(/T(\d{2}):(\d{2})/);
         hit = {
           label:         `Stop ${p.stop.position}`,
           address:       p.stop.address || null,
           customer:      p.stop.customer || null,
           predicted:     p.stop.predicted_arrival || "–",
-          actual:        `${d.getHours().toString().padStart(2,"0")}:${d.getMinutes().toString().padStart(2,"0")}`,
+          actual:        tm ? `${tm[1]}:${tm[2]}` : "–",
           flagged:       p.stop.flagged,
           crates:        p.stop.total_crates || null,
           drive_to_next: p.stop.drive_to_next || 0,
