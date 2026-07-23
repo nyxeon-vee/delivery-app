@@ -1,10 +1,32 @@
 /* ============================================================
    RouteRunner Manage – extends style.css
+   Flat / Swiss direction: square corners, no shadows, a plain
+   system sans. Scoped to manage pages via this file's inclusion.
    ============================================================ */
+
+:root {
+  --radius: 0;   /* flatten every var(--radius) on manage pages */
+  --font-simple: -apple-system, BlinkMacSystemFont, "Segoe UI",
+                 Helvetica, Arial, sans-serif;
+
+  /* Flat / Swiss palette (from design-directions sample 01):
+     white ground, near-black rules, muted grey, red accent. */
+  --bg:         #ffffff;
+  --surface:    #ffffff;
+  --surface-2:  #f3f3f1;
+  --border:     #111111;
+  --accent:     #e5231b;
+  --accent-dim: #b71c15;
+  --text:       #111111;
+  --text-muted: #666666;
+  --green:      #1f8a4c;   /* done — darkened to read on white */
+  --red:        #e5231b;   /* flagged */
+}
+body { font-family: var(--font-simple); }
 
 select {
   background: var(--surface-2); border: 1px solid var(--border);
-  color: var(--text); font-family: var(--font-mono); font-size: 15px;
+  color: var(--text); font-family: var(--font-simple); font-size: 15px;
   padding: 12px 14px; border-radius: var(--radius);
   outline: none; height: 48px; width: 100%;
   transition: border-color 0.15s;
@@ -29,7 +51,7 @@ select:focus { border-color: var(--accent); }
 }
 
 .day-header-meta {
-  font-family: var(--font-mono); font-size: 13px; color: var(--text-muted);
+  font-family: var(--font-simple); font-size: 13px; color: var(--text-muted);
 }
 
 /* ── Slot blocks ──────────────────────────────────────────── */
@@ -55,7 +77,7 @@ select:focus { border-color: var(--accent); }
   display: flex; align-items: center; justify-content: space-between;
 }
 .slot-label {
-  font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+  font-family: var(--font-simple); font-size: 13px; font-weight: 700;
   color: var(--accent);
 }
 
@@ -66,7 +88,7 @@ select:focus { border-color: var(--accent); }
   display: flex; align-items: center; gap: 8px;
 }
 .route-bar-label {
-  font-family: var(--font-mono); font-size: 11px;
+  font-family: var(--font-simple); font-size: 11px;
   color: var(--text-muted); min-width: 24px;
 }
 .route-bar {
@@ -94,13 +116,13 @@ select:focus { border-color: var(--accent); }
 /* ── Stop block pill ──────────────────────────────────────── */
 .stop-block-pill {
   background: var(--accent);
-  color: #000;
-  font-family: var(--font-mono);
+  color: #fff;
+  font-family: var(--font-simple);
   font-weight: 900;
   font-size: 10px;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -130,11 +152,11 @@ select:focus { border-color: var(--accent); }
 .locked-badge {
   font-size: 11px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.5px; color: var(--green);
-  font-family: var(--font-mono);
+  font-family: var(--font-simple);
 }
 .flag-badge {
   font-size: 11px; font-weight: 700; color: var(--red);
-  font-family: var(--font-mono);
+  font-family: var(--font-simple);
 }
 
 /* ── Unassigned orders ────────────────────────────────────── */
@@ -148,7 +170,7 @@ select:focus { border-color: var(--accent); }
 }
 .unassigned-card-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .unassigned-address  { font-size: 13px; font-weight: 600; }
-.unassigned-customer { font-size: 12px; color: var(--text-muted); font-family: var(--font-mono); }
+.unassigned-customer { font-size: 12px; color: var(--text-muted); font-family: var(--font-simple); }
 .assign-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
 .assign-select { flex: 1; height: 36px; font-size: 13px; padding: 4px 8px; }
 
@@ -177,7 +199,7 @@ select:focus { border-color: var(--accent); }
 .modal-close {
   background: var(--surface-2); border: 1px solid var(--border);
   color: var(--text-muted); width: 28px; height: 28px;
-  border-radius: 50%; cursor: pointer; font-size: 12px;
+  border-radius: 0; cursor: pointer; font-size: 12px;
 }
 .modal-section-label {
   font-size: 11px; font-weight: 700; text-transform: uppercase;
@@ -216,7 +238,7 @@ select:focus { border-color: var(--accent); }
 }
 .timeline-axis {
   display: flex; justify-content: space-between;
-  font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);
+  font-family: var(--font-simple); font-size: 11px; color: var(--text-muted);
   margin-bottom: 8px;
 }
 .timeline-track {
@@ -229,19 +251,18 @@ select:focus { border-color: var(--accent); }
   cursor: pointer;
 }
 .timeline-dot-inner {
-  width: 28px; height: 28px; border-radius: 50%;
-  background: var(--accent); color: #000;
+  width: 28px; height: 28px; border-radius: 0;
+  background: var(--accent); color: #fff;
   font-weight: 900; font-size: 11px;
   display: flex; align-items: center; justify-content: center;
   border: 2px solid var(--bg);
-  box-shadow: 0 2px 6px rgba(0,0,0,0.4);
   transition: transform 0.15s;
 }
 .timeline-dot:hover .timeline-dot-inner { transform: scale(1.2); }
 .timeline-dot--done .timeline-dot-inner { background: var(--green); }
 .timeline-dot--flagged .timeline-dot-inner { background: var(--red); }
 .timeline-dot-actual {
-  width: 8px; height: 8px; border-radius: 50%;
+  width: 8px; height: 8px; border-radius: 0;
   background: var(--green); border: 2px solid var(--bg);
   position: absolute; bottom: -4px; right: -4px;
 }
@@ -323,11 +344,11 @@ select:focus { border-color: var(--accent); }
 .timeline-circle {
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--surface-2);
   border: 2px solid var(--accent);
   color: var(--accent);
-  font-family: var(--font-mono);
+  font-family: var(--font-simple);
   font-weight: 700;
   font-size: 12px;
   display: flex;
@@ -336,7 +357,7 @@ select:focus { border-color: var(--accent); }
   flex-shrink: 0;
   transition: background 0.15s;
 }
-.timeline-circle--done    { background: var(--green); border-color: var(--green); color: #000; }
+.timeline-circle--done    { background: var(--green); border-color: var(--green); color: #fff; }
 .timeline-circle--flagged { background: var(--red);   border-color: var(--red);   color: #fff; }
 
 .timeline-circle-line {
@@ -351,4 +372,4 @@ select:focus { border-color: var(--accent); }
 .manage-stop-card[draggable="true"] { cursor: grab; }
 .manage-stop-card[draggable="true"]:active { cursor: grabbing; }
 .manage-stop-card.dragging { opacity: 0.4; border-style: dashed; }
-.manage-stop-card.drag-over { border-color: var(--accent); background: rgba(245,197,24,0.06); }
+.manage-stop-card.drag-over { border-color: var(--accent); background: rgba(229,35,27,0.06); }

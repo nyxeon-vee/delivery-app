@@ -99,15 +99,9 @@ pip install -r requirements.txt
 
 ### 2. Coordinates API
 
-RouteRunner uses a separate Node.js server to geocode addresses via Google Maps.
-
-```bash
-# In the coordinates API directory
-npm install
-node index.js
-```
-
-The server runs on `http://localhost:3000` by default. Make sure it is running before starting RouteRunner.
+RouteRunner uses a separate server to geocode addresses via Google Maps.
+That API needs to respond with the coordinates of the address provided
+Routerunner's api is hardcoded to `http://localhost:3000` (make it a ENV variable later)
 
 ### 3. PostgreSQL
 

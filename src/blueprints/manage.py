@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from database import get_session
 from models import Address, Customer, Order, Route, RouteStop, Store
-from services.coordinates import CoordinateError, get_coordinates
+from services.coordinates import CoordinateError, get_coordinates, _haversine_metres
 from services.optimiser import (
     OptimiserError, _build_matrix,
     insert_stop, optimise_route, reassign_flagged_stops,
@@ -342,12 +342,20 @@ def add_route(store_id: int, date_str: str, slot_str: str) -> tuple[Response, in
 def add_order(store_id: int, date_str: str) -> tuple[Response, int]:
     route_date = _parse_date(date_str)
     body: dict[str, object] = request.get_json(silent=True) or {}
-
+    session    = get_session()
+    store    = session.get(Store, store_id) or abort(404, "Store not found")
+    store_lat = store.address.park_lat
+    store_lng = store.address.park_lng
+    session.close()
+    if store_lat is None or store_lng is None:
+        return jsonify({"error": "Store has no coordinates configured"}), 500
     required = ["first_name", "last_name", "phone", "premise", "street", "postcode"]
     missing  = [f for f in required if not body.get(f)]
     if missing:
         return jsonify({"error": f"Missing fields: {', '.join(missing)}"}), 400
-
+    total_crates: int = int(body.get("crates_grocery", 0)) + int(body.get("crates_chilled", 0)) + int(body.get("crates_frozen",  0))
+    if total_crates > 20:
+        return jsonify({"error": f"{total_crates} is too many per order!"}), 400
     session = get_session()
 
     address = session.execute(
@@ -368,11 +376,13 @@ def add_order(store_id: int, date_str: str) -> tuple[Response, int]:
         session.flush()
 
     try:
-        get_coordinates(address, session)
+        lat,lng = get_coordinates(address, session)
     except CoordinateError as exc:
         session.close()
         return jsonify({"error": f"Geocoding failed: {exc}"}), 502
-
+    if _haversine_metres(lat,lng,store_lat,store_lng) > 20000:
+        session.close()
+        return jsonify({"error": "Address too far away from the store!"}), 400
     customer = session.execute(
         select(Customer).where(Customer.phone_number == str(body["phone"]))
     ).scalar_one_or_none()
@@ -464,7 +474,7 @@ def add_stop(store_id: int, date_str: str, slot_str: str, route_index: int) -> t
 def remove_stop(
     store_id: int, date_str: str, slot_str: str,
     route_index: int, stop_index: int,
-) -> tuple[Response, int]:
+    ) -> tuple[Response, int]:
     route_date           = _parse_date(date_str)
     slot_start, slot_end = _parse_slot(slot_str)
     session = get_session()
@@ -493,8 +503,7 @@ def remove_stop(
 
 @manage_bp.route(
     "/<int:store_id>/<date_str>/<slot_str>/<int:route_index>/rearrange",
-    methods=["POST"],
-)
+    methods=["POST"],)
 @login_required
 def rearrange(store_id: int, date_str: str, slot_str: str, route_index: int) -> tuple[Response, int]:
     body: dict[str, object] = request.get_json(silent=True) or {}
@@ -533,8 +542,7 @@ def rearrange(store_id: int, date_str: str, slot_str: str, route_index: int) -> 
 
 @manage_bp.route(
     "/<int:store_id>/<date_str>/<slot_str>/<int:route_index>/optimise",
-    methods=["POST"],
-)
+    methods=["POST"],)
 @login_required
 def optimise(store_id: int, date_str: str, slot_str: str, route_index: int) -> tuple[Response, int]:
     route_date           = _parse_date(date_str)
@@ -562,8 +570,7 @@ def optimise(store_id: int, date_str: str, slot_str: str, route_index: int) -> t
 
 @manage_bp.route(
     "/<int:store_id>/<date_str>/<slot_str>/<int:route_index>/lock",
-    methods=["POST"],
-)
+    methods=["POST"],)
 @login_required
 def lock_route(store_id: int, date_str: str, slot_str: str, route_index: int) -> tuple[Response, int]:
     route_date           = _parse_date(date_str)
