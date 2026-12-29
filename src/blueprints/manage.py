@@ -212,6 +212,12 @@ def index() -> str:
     return render_template("manage/index.html", stores=stores, today=today)
 
 
+@manage_bp.route("/create-store")
+@login_required
+def createstore() -> str:
+    return render_template("manage/create-store.html")
+
+
 # ---------------------------------------------------------------------------
 # /manage/<store>/<date>
 # ---------------------------------------------------------------------------

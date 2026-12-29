@@ -83,7 +83,15 @@ src/
 
 ---
 
-## Installation
+## Installation - Image with Docker
+
+```bash
+docker compose up --build -d # build the images
+docker exec delivery-app-route-1 python reset_db.py --yes # initilize/reset the db
+```
+By default the website is accessible on http://127.0.0.1:1337/
+
+## Installation - Not contenerised 
 
 ### 1. Python dependencies
 
@@ -97,13 +105,7 @@ venv\Scripts\activate           # Windows
 pip install -r requirements.txt
 ```
 
-### 2. Coordinates API
-
-RouteRunner uses a separate server to geocode addresses via Google Maps.
-That API needs to respond with the coordinates of the address provided
-Routerunner's api is hardcoded to `http://localhost:3000` (make it a ENV variable later)
-
-### 3. PostgreSQL
+### 2. PostgreSQL
 
 **Ubuntu / Debian**
 ```bash
@@ -134,7 +136,7 @@ CREATE DATABASE routerunner OWNER routerunner;
 \q
 ```
 
-### 4. Environment variables
+### 3. Environment variables
 
 Copy `.env.example` to `.env` and fill in the values:
 
@@ -145,12 +147,16 @@ cp .env.example .env
 | Variable | Description |
 |----------|-------------|
 | `SECRET_KEY` | Long random string for Flask session signing. Generate with: `python -c "import secrets; print(secrets.token_hex(32))"` |
-| `DATABASE_URL` | PostgreSQL: `postgresql://routerunner:password@localhost/routerunner` or SQLite: `sqlite:///delivery.db` |
+| `DB_HOST` |	PostgreSQL server hostname or network address. If Run in docker use service name if natively use localhost etc..  |
+| `DB_PORT` | PostgreSQL server port. Defaults to 5432. |
+| `POSTGRES_DB` | 	Name of the PostgreSQL database the application connects to. |
+| `POSTGRES_USER` | Username the application uses to authenticate to PostgreSQL. |
+| `POSTGRES_PASSWORD` | Password for that PostgreSQL user. |
 | `GOOGLE_API_KEY` | Google Maps API key. Must have **Geocoding API** and **Distance Matrix API** enabled in Google Cloud Console |
 | `DEFAULT_USERNAME` | Username for the admin account created on first run (default: `admin`) |
 | `DEFAULT_PASSWORD` | Password for the admin account — **change immediately after first login** |
 
-### 5. Initialise the database
+### 4. Initialise the database
 
 ```bash
 cd src
@@ -159,65 +165,12 @@ python reset_db.py
 
 This drops any existing tables, recreates the schema cleanly, seeds the store, and creates the default admin user.
 
-### 6. Run the server
+### 5. Run the server
 
 **Development**
 ```bash
 python app.py
 ```
-
-**Production (Gunicorn + nginx)**
-```bash
-gunicorn -w 4 -b 127.0.0.1:5000 --timeout 120 "app:create_app()"
-```
-
-For a permanent service, create `/etc/systemd/system/routerunner.service`:
-
-```ini
-[Unit]
-Description=RouteRunner
-After=network.target
-
-[Service]
-User=youruser
-WorkingDirectory=/path/to/delivery-app/src
-EnvironmentFile=/path/to/delivery-app/src/.env
-ExecStart=/path/to/venv/bin/gunicorn -w 4 -b 127.0.0.1:5000 --timeout 120 "app:create_app()"
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now routerunner
-```
-
-### 7. HTTPS
-
-GPS on mobile browsers requires HTTPS. Use nginx as a reverse proxy with a Let's Encrypt certificate:
-
-```bash
-sudo certbot --nginx -d yourdomain.com
-```
-
-Nginx config (proxy to Gunicorn):
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name yourdomain.com;
-
-    location / {
-        proxy_pass http://127.0.0.1:5000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-}
-```
-
----
 
 ## Usage
 
@@ -233,6 +186,8 @@ python manage_users.py add <username> <password>
 python manage_users.py password <username> <new_password>
 python manage_users.py disable <username>
 ```
+for docker execute those commands with
+```bash docker exec delivery-app-route-1```
 
 ---
 
@@ -354,11 +309,3 @@ python seed.py
 | POST | `/driver/<qr_key>/current-stop/mark-done` | Complete stop |
 
 ---
-
-## Requirements
-
-- Python 3.11+
-- PostgreSQL 14+ (or SQLite for development)
-- Node.js (for the coordinates API server)
-- Google Maps API key with Geocoding API and Distance Matrix API enabled
-- nginx + Let's Encrypt for production HTTPS

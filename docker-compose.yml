@@ -1,0 +1,39 @@
+services:
+  route:
+    image: docker.io/library/routerunner:latest
+    build: .
+    ports:
+      - "127.0.0.1:1337:5000"
+    env_file:
+      - ./src/.env
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "exec gunicorn -w 2 -b 0.0.0.0:5000 'app:create_app()'"
+    restart: unless-stopped
+
+  db:
+    image: postgres:16
+    env_file:
+      - ./src/.env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  door-coor:
+    build:
+      context: ./door_coor
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      PORT: "3000"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

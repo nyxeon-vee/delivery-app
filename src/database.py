@@ -4,7 +4,7 @@ import os
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session
-
+from sqlalchemy.engine import URL
 # ---------------------------------------------------------------------------
 # Database URL
 # ---------------------------------------------------------------------------
@@ -19,22 +19,26 @@ from sqlalchemy.orm import DeclarativeBase, Session
 # If not set, defaults to SQLite.
 # ---------------------------------------------------------------------------
 
-DATABASE_URL: str = os.environ.get("DATABASE_URL", "sqlite:///delivery.db")
-
+DATABASE_URL = URL.create(
+    drivername="postgresql+psycopg2",
+    username=os.environ["POSTGRES_USER"],
+    password=os.environ["POSTGRES_PASSWORD"],
+    host=os.environ.get("DB_HOST", "db"),
+    port=int(os.environ.get("DB_PORT", "5432")),
+    database=os.environ["POSTGRES_DB"],
+)
 # SQLite needs check_same_thread=False for Flask's threaded requests.
 # PostgreSQL doesn't need this (and doesn't accept it).
 # Force UTC session timezone on PostgreSQL so TIMESTAMP WITHOUT TIME ZONE columns
 # store and return raw UTC values — prevents the server's OS/pg timezone from
 # silently converting datetimes on the way in/out.
 _connect_args = (
-    {"check_same_thread": False}
-    if DATABASE_URL.startswith("sqlite")
-    else {"options": "-c timezone=UTC"}
+    {"check_same_thread": False},
+    {"options": "-c timezone=UTC"}
 )
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args=_connect_args,
     echo=False,  # set True to log all SQL queries while developing
     pool_pre_ping=True,  # verify connections before use (important for PostgreSQL)
 )

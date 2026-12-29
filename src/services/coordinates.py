@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 from math import atan2, cos, radians, sin, sqrt
-
 import requests
+import os
 from sqlalchemy.orm import Session
-
+from dotenv import load_dotenv
 from models.address import Address
 
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
+load_dotenv()
 
-COORD_API_BASE: str = "http://localhost:3000"
+COORD_API_BASE: str = os.environ.get("COORD_API_BASE", "http://localhost:3000")
 REQUEST_TIMEOUT: int = 10
 
 MAX_PARK_DRIFT_METRES: float = 500.0  # ignore park GPS readings further than this
